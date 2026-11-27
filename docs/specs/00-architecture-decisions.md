@@ -10,6 +10,7 @@ Build one complete path first (goal sensor → server → live score on the side
 2. Game engine: registrations, kickoff, goals, ball tracking, pause/sleep, event model → `02-game-engine.md`
 3. Auth, pairing, encrypted backups, onboarding → `03-auth-pairing-onboarding.md`
 4. Repository layout, tooling, milestones → `04-repo-and-milestones.md`
+5. Repositories and generic firmware (M8) → `11-repositories.md`
 
 ---
 
@@ -92,10 +93,10 @@ Build one complete path first (goal sensor → server → live score on the side
 - Modules only report events and carry out commands. All rules live in the game engine.
 - Full protocol and catalog: `01-module-protocol.md`.
 
-## D6. Plugins / marketplace (**Decided, later**)
-1. Third-party modules built on standard capabilities ship only a manifest.
-2. A git repo holds the index of manifests, like HACS. Firmware updates are sent over USB.
-3. Custom server logic runs as WASM plugins via `wazero`.
+## D6. Plugins / repositories (**Decided**; 2026-11-27: repositories instead of a central index)
+1. Third-party modules built on standard capabilities ship only a description and their firmware.
+2. ~~A git repo holds the index of manifests, like HACS.~~ No central index: admins add **repositories** – a GitHub repo or any HTTPS address with signed releases – like HACS' custom repositories (spec 11). Firmware updates are sent over USB.
+3. Custom server logic runs as WASM plugins via `wazero` (later, not in M8).
 
 ## D7. Module discovery + handshake (**Decided**)
 - The server checks the list of serial ports every 2 s. DTR/RTS are set on purpose when opening a port.

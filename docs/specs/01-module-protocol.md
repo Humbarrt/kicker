@@ -265,8 +265,8 @@ One small screen showing one side's view.
   - Pictures are RGB565, `img`×`img` px (64×64 = 8 KB ≈ 14 pieces). The module caches them by hash, removing the least recently used.
 
 ### Third-party capabilities
-- Named `vendor.name/thing@N`. The manifest ships their event/command/config schemas.
-- Without a WASM plugin, the server validates them, shows their events in the module console and on a generic "device" page, but doesn't use them in games.
+- Named `vendor.name/thing@N`. The module's repository ships their event/command/config schemas in its signed `release.json` (spec 11 §2).
+- Without a WASM plugin, the server validates them, shows their events in the module console and in a device panel on the module card (config form, command buttons, spec 11 §5), but doesn't use them in games.
 
 ## 11. Arduino library `KickerModule`
 Depends on ArduinoJson 7. Details and examples: `firmware/lib/KickerModule/README.md`.

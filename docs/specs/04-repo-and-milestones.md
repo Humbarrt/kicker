@@ -1,7 +1,7 @@
 # Spec 04: Repository layout, tooling + milestones
 
 Status: **Approved v6** (2026-11-23: software-first build order, §7). Turns specs 00–03 into a codebase and a build order.
-Progress: **M1 ✓** (2026-11-23). M3: tasks 1–12 ✓; open: the load test on the Pi. M6: tasks 1–7 ✓; open: the load test on the Pi (with M3's). M7 (spec 10): tasks 1–8 ✓; open: the firmware test on the bench rig and a real update on the Pi 4.
+Progress: **M1 ✓** (2026-11-23). M3: tasks 1–12 ✓; open: the load test on the Pi. M6: tasks 1–7 ✓; open: the load test on the Pi (with M3's). M7 (spec 10): tasks 1–8 ✓ (v0.6.1 installed itself on the Pi 4, 2026-11-27); open: the firmware test on the bench rig.
 
 ## 1. One monorepo
 Everything lives in one **public** git repository on the owner's GitHub (`Humbarrt/kicker`, public since 2026-11-26), so the protocol, the server, the Arduino library and the UI always change together, and one version tag produces one release (D15). The old attempts live in a separate `kicker_old` folder and are not part of the repo.
@@ -227,9 +227,10 @@ The milestone numbers are names, not positions: they stay the same so references
 - Full onboarding wizard, encrypted backups + emergency kit, automatic backup before migrations, signed updates with rollback, firmware updates over USB, SD card image.
 - Tasks and decisions in spec 10 §8–9. Done: 1 (backups: package `backup`, age with `filippo.io/age`, restore by restart, several locations, schedule and retention, the list with restore/download/delete and upload, before migrations, `kicker backup` / `kicker restore`), 2 (Settings → Backups, changing the passphrase), 3 (the full setup wizard, rules for the next game), 4 (signed releases: package `release`, `kicker release`, the release workflow; v0.5.0 published 2026-11-26), 5 (server updates: package `update`, Settings → Updates, `kicker update`), 6 (module firmware over USB: package `firmware`, modules page; the bench rig test is open), 7 (`kicker install`, the install script, the SD card image job; v0.6.0's image runs on the Pi 4), 8 (end-to-end tests: backup → restore on a new kicker, update and rollback).
 
-### M8: Marketplace (D6)
-- Manifest index in a git repo, firmware updates from it.
+### M8: Repositories and generic firmware (D6, spec 11)
+- No central index (owner, 2026-11-27): admins add repositories – GitHub repos or HTTPS addresses with signed releases, the key pinned when added – that describe modules, ship their firmware and their own capabilities.
 - **Generic firmware with a stored pin map** (§10, option 2): one prebuilt `.uf2` per board; the wiring is set in the module's page in the UI and stored in the module's flash.
+- Tasks in spec 11 §8.
 
 ### M2: Side displays (after M8)
 - Display firmware on RP2350 + screen: state, animations (incl. variants), texts in flash, picture cache.
