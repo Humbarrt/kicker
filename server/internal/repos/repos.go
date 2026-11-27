@@ -182,12 +182,15 @@ type Repo struct {
 	Modules []release.ModuleInfo `json:"modules"`
 	Caps    []string             `json:"capabilities"`
 	// state
-	LastRefresh    time.Time `json:"last_refresh,omitzero"`
-	Error          string    `json:"error,omitempty"`
-	KeyChanged     bool      `json:"key_changed"`
-	NewFingerprint string    `json:"new_fingerprint,omitempty"`
-	NeedsServer    string    `json:"needs_server,omitempty"` // "release 0.4.0 needs kicker 0.8.0"
-	NeedsFor       string    `json:"needs_for,omitempty"`
+	LastRefresh time.Time `json:"last_refresh,omitzero"`
+	Error       string    `json:"error,omitempty"`
+	// State of kicker's own repository without a release: no_update_repo (a build without
+	// updates) or not_loaded (the running version's release hasn't been read yet).
+	State          string `json:"state,omitempty"`
+	KeyChanged     bool   `json:"key_changed"`
+	NewFingerprint string `json:"new_fingerprint,omitempty"`
+	NeedsServer    string `json:"needs_server,omitempty"` // "release 0.4.0 needs kicker 0.8.0"
+	NeedsFor       string `json:"needs_for,omitempty"`
 	// Conflicts: what this repository claims that an earlier one already does (ignored here).
 	Conflicts []Conflict `json:"conflicts"`
 }
@@ -305,9 +308,9 @@ func (s *Service) build(ctx context.Context) (*Snapshot, error) {
 		case m != nil:
 			b.Manifest = m
 		case s.o.BuiltinSource == "":
-			b.view.Error = "this build has no update repository"
+			b.view.State = "no_update_repo"
 		default:
-			b.view.Error = "this version's release hasn't been loaded yet"
+			b.view.State = "not_loaded"
 		}
 	}
 	snap.Entries = append(snap.Entries, b)

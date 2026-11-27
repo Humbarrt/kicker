@@ -21,6 +21,8 @@ class Live {
 	backupRev = $state(0);
 	updateRev = $state(0);
 	firmwareRev = $state(0);
+	/** Counts "repositories" messages (admins): a repository was added, refreshed or removed. */
+	repositoriesRev = $state(0);
 
 	#es: EventSource | null = null;
 	#console = new Set<ConsoleListener>();
@@ -50,6 +52,7 @@ class Live {
 			this.updateRev++;
 			void session.refresh(); // admins: the update badge
 		});
+		es.addEventListener('repositories', () => this.repositoriesRev++);
 		es.addEventListener('backup', () => {
 			this.backupRev++;
 			void session.refresh(); // admins: the backup badge

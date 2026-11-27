@@ -713,3 +713,46 @@ export type UpdatesView = {
 	blocked: '' | 'disabled' | 'not_installed' | 'busy' | 'none' | 'too_old' | 'running' | 'failed';
 	blocked_text: string;
 };
+
+// Module repositories (spec 11, admins)
+export type RepoModule = { mf: string; name: string; description?: string; docs?: string; capabilities?: string[] };
+export type RepoConflict = { what: string; owner: string };
+export type Repo = {
+	id: string;
+	builtin: boolean;
+	kind: 'github' | 'url';
+	source: string;
+	name: string;
+	author: string;
+	description?: string;
+	homepage?: string;
+	fingerprint: string;
+	added_by?: string;
+	added_at?: string;
+	version?: string;
+	date?: string;
+	modules: RepoModule[];
+	capabilities: string[];
+	last_refresh?: string;
+	error?: string;
+	state?: 'no_update_repo' | 'not_loaded';
+	key_changed: boolean;
+	new_fingerprint?: string;
+	needs_server?: string;
+	needs_for?: string;
+	conflicts: RepoConflict[];
+};
+export type RepoPreview = {
+	kind: 'github' | 'url';
+	source: string;
+	name: string;
+	author: string;
+	description?: string;
+	homepage?: string;
+	fingerprint: string;
+	version: string;
+	date: string;
+	modules: RepoModule[];
+	needs_server?: string;
+	conflicts: RepoConflict[];
+};

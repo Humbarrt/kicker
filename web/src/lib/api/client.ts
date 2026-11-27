@@ -46,7 +46,9 @@ import type {
 	FirmwareStatus,
 	BackupConfig,
 	RestoreView,
-	PlayerTournamentResult
+	PlayerTournamentResult,
+	Repo,
+	RepoPreview
 } from './types.ts';
 
 export type * from './types.ts';
@@ -249,6 +251,14 @@ export const api = {
 
 	// modules (admin)
 	modules: () => get<ModuleInfo[]>('/api/modules'),
+	// module repositories (spec 11, admins)
+	repositories: () => get<{ repositories: Repo[] }>('/api/repositories').then((r) => r.repositories),
+	previewRepository: (source: string) => post<RepoPreview>('/api/repositories/preview', { source }),
+	addRepository: (source: string, fingerprint: string) => post<Repo>('/api/repositories', { source, fingerprint }),
+	removeRepository: (id: string) => del<void>(`/api/repositories/${enc(id)}`),
+	refreshRepository: (id: string) => post<Repo>(`/api/repositories/${enc(id)}/refresh`),
+	acceptRepositoryKey: (id: string) => post<Repo>(`/api/repositories/${enc(id)}/accept-key`),
+
 	// module firmware (spec 10 §4, admins)
 	firmware: () => get<FirmwareStatus>('/api/firmware'),
 	updateFirmware: (uids: string[]) => post<FirmwareStatus>('/api/firmware/update', { uids }),

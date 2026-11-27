@@ -21,6 +21,7 @@ export function settingsTabs(): SettingsTab[] {
 		{ href: '/settings/accounts', label: t('admin.accounts'), show: admin, badge: pending || undefined },
 		{ href: '/settings/security', label: t('admin.security'), show: admin, badge: session.me?.needs_kit ? '!' : undefined },
 		{ href: '/settings/backups', label: t('admin.backups'), show: admin, badge: session.me?.backup_problem ? '!' : undefined },
+		{ href: '/settings/repositories', label: t('admin.repositories'), show: admin },
 		{ href: '/settings/updates', label: t('admin.updates'), show: admin, badge: session.me?.update_available ? 1 : undefined },
 		{ href: '/settings/edits', label: t('admin.edits'), show: session.can('games.revert') },
 		{ href: '/settings/audit', label: t('admin.audit'), show: session.can('log.view') }

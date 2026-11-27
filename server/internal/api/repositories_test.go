@@ -72,7 +72,10 @@ func TestRepositoryRoutes(t *testing.T) {
 	if code, _ := do(member, "GET", "/api/repositories", ""); code != 403 {
 		t.Errorf("member: %d", code)
 	}
-	if code, v := do(admin, "POST", "/api/repositories/preview", `{"source":"http://example.org/x"}`); code != 400 || v["code"] != "bad_source" {
+	if code, v := do(admin, "POST", "/api/repositories/preview", `{"source":"http://example.org/x"}`); code != 400 || v["code"] != "plain_http" {
+		t.Errorf("bad source: %d %v", code, v)
+	}
+	if code, v := do(admin, "POST", "/api/repositories/preview", `{"source":"acme"}`); code != 400 || v["code"] != "bad_source" {
 		t.Errorf("bad source: %d %v", code, v)
 	}
 	if code, v := do(admin, "POST", "/api/repositories/preview", `{"source":"`+host.URL+`/none"}`); code != 502 || v["code"] != "fetch_failed" {

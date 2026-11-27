@@ -24,8 +24,10 @@ func repoCode(err error) (int, string) {
 		return http.StatusConflict, "key_mismatch"
 	case errors.Is(err, repos.ErrNoKeyChange):
 		return http.StatusConflict, "no_key_change"
-	case errors.Is(err, repos.ErrBadSource), errors.Is(err, repos.ErrPlainHTTP):
+	case errors.Is(err, repos.ErrBadSource):
 		return http.StatusBadRequest, "bad_source"
+	case errors.Is(err, repos.ErrPlainHTTP):
+		return http.StatusBadRequest, "plain_http"
 	}
 	// fetching or verifying failed: the message says what
 	return http.StatusBadGateway, "fetch_failed"
