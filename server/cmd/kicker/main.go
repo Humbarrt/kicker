@@ -35,6 +35,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/modules/virtual"
 	"github.com/Humbarrt/kicker/server/internal/onboarding"
 	"github.com/Humbarrt/kicker/server/internal/players"
+	"github.com/Humbarrt/kicker/server/internal/repos"
 	simpkg "github.com/Humbarrt/kicker/server/internal/sim"
 	"github.com/Humbarrt/kicker/server/internal/stats"
 	"github.com/Humbarrt/kicker/server/internal/store"
@@ -112,6 +113,8 @@ func serve(args []string) error {
 	usbRoot := fs.String("usb-root", "/media/kicker", "where USB drives are mounted (backup targets)")
 	updateAPI := fs.String("update-api", "", "GitHub API base URL for update checks (testing; default https://api.github.com)")
 	healthDelay := fs.Duration("update-health-delay", 60*time.Second, "how long a new version must run before an update counts as done (testing)")
+	repoRaw := fs.String("repo-github-raw", "", "where GitHub repositories' files are read (testing; default https://raw.githubusercontent.com)")
+	repoWeb := fs.String("repo-github-web", "", "where GitHub repositories' releases are read (testing; default https://github.com)")
 	_ = fs.Parse(args)
 
 	level := slog.LevelInfo
@@ -328,6 +331,22 @@ func serve(args []string) error {
 			return p == string(engine.PhasePlaying) || p == string(engine.PhasePregame)
 		},
 	})
+	hosts := repos.DefaultHosts
+	if *repoRaw != "" {
+		hosts.Raw = *repoRaw
+	}
+	if *repoWeb != "" {
+		hosts.Web = *repoWeb
+	}
+	repositories := repos.New(repos.Options{Store: st, Bus: events, Builtin: updater, Hosts: hosts,
+		BuiltinSource: updater.Repo(), BuiltinKey: version.UpdatePubKey, Version: version.Version,
+		AutoRefresh: func(ctx context.Context) bool {
+			cfg, err := updater.Config(ctx)
+			return err == nil && cfg.Check
+		},
+		Ready: ob.Done,
+	})
+	go repositories.Run(ctx)
 	go func() {
 		select {
 		case <-tbl.Ready(): // database open and migrated, the table restored
@@ -340,6 +359,7 @@ func serve(args []string) error {
 		Backups:  backups,
 		Updates:  updater,
 		Firmware: firmwareSvc,
+		Repos:    repositories,
 		Restart:  func() { requestRestart("") },
 		Sim:      *sim, ServerID: serverID, Name: name, DataDir: *dataDir, CA: caOpt, Auth: authSvc, Onboarding: ob,
 		Modules: host, Simulator: simulator, Table: tbl, Players: playerSvc, Coins: coinSvc, Ratings: st, History: st, Stats: stats.Reader{St: st, Cache: statsCache}, Presets: st, Tournaments: tourneys, Bus: events, Done: ctx.Done(),

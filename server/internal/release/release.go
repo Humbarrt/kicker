@@ -236,6 +236,16 @@ func PublicKeyString(publicFile []byte) (string, error) {
 	return pub.String(), nil
 }
 
+// KeyID returns the key ID of a public key (base64 key line) as minisign shows it, e.g.
+// "1A2B3C4D5E6F7081": the fingerprint shown when a repository is added (spec 11 §4).
+func KeyID(publicKey string) (string, error) {
+	var pub minisign.PublicKey
+	if err := pub.UnmarshalText([]byte(strings.TrimSpace(publicKey))); err != nil {
+		return "", ErrBadKey
+	}
+	return fmt.Sprintf("%016X", pub.ID()), nil
+}
+
 // Sign signs release.json with a private key (minisign format, encrypted with password) and returns the
 // signature file. Prehashed (BLAKE2b), like the minisign tool's default, so `minisign -Vm
 // release.json -p release.pub` checks it too. The trusted comment names the version.

@@ -70,7 +70,7 @@ Our own releases carry them too, generated in CI.
 - **Built in:** `Humbarrt/kicker`, always first, can't be removed. Its key is the one built into the binary, and its release is the **running version's** (spec 10 §4): the firmware made for this server. Its `modules`, `capabilities` (the catalog), `components` and `boards` come from there too.
 - **Added** repositories: their **newest** release.
 - **Which repository a module belongs to:** the first one, in the order they were added (the built-in one first), whose `release.json` lists the module's `mf` (F1). A later repository claiming the same `mf` or capability id is shown as "conflicts with <repo>" for it and is ignored for it.
-- **Refresh:** daily (with the update check, if that is on) and by "Refresh" on the repositories page; at most hourly per repository otherwise. A repository that can't be reached keeps its last verified release and shows the error.
+- **Refresh:** daily (with the update check, if that is on) and by "Refresh" on the repositories page; at most hourly per repository otherwise. A repository that can't be reached keeps its last verified release and shows the error. A release older than the one in use is refused, so an old signed release can't be replayed (plain `http://` in the local network has no other protection against that).
 - **Stored:** the repository list in the settings (kind, address, name, author, pinned key, who added it and when), the last verified `release.json` + signature per repository (verified again on every read), downloaded firmware in `<data>/firmware` (spec 10 §4). Backups include them (they are in the database).
 
 ## 4. Trust (C1, D)
@@ -124,7 +124,7 @@ One prebuilt firmware per board: `kicker/generic`, from our repository. The wiri
 ## 7. API (admins)
 - `GET /api/repositories` – the list with status (name, author, key fingerprint, version of the release in use, last refresh, error, key changed, conflicts, modules).
 - `POST /api/repositories/preview` `{source}` – reads `kicker-repository.json` and the newest release, verifies the signature with the key it found: everything the confirmation shows. Adds nothing.
-- `POST /api/repositories` `{source}` – adds it (pins the key); `DELETE /api/repositories/:id`; `POST /api/repositories/:id/refresh`; `POST /api/repositories/:id/accept-key`.
+- `POST /api/repositories` `{source, fingerprint}` – adds it (pins the key). `fingerprint` is the key the admin confirmed in the preview: if the repository's key changed in between, nothing is added (`key_mismatch`); `DELETE /api/repositories/:id`; `POST /api/repositories/:id/refresh`; `POST /api/repositories/:id/accept-key`.
 - `GET /api/modules/:uid/wiring`, `PUT /api/modules/:uid/wiring` `{c}`, `POST /api/modules/:uid/wiring/restore`.
 - Device panel: `PUT /api/modules/:uid/instances/:i/config`, `POST /api/modules/:uid/instances/:i/commands/:name` `{d}`.
 - SSE topic `repositories` (admins).

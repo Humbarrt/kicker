@@ -233,6 +233,7 @@ The milestone numbers are names, not positions: they stay the same so references
 - Tasks in spec 11 §8.
 - **Progress:**
   - Task 1 (release format) done: `release.json` carries `min_server`, `modules`, `capabilities`, `components` and `boards`; `kicker release manifest` reads them from `[kicker]` and `capabilities/*.schema.json` (`--catalog`, `--boards`, `--components`, `--min-server`); `internal/jsonschema` validates the schema subset and reports like the protocol decoder; `firmware/boards.json` for the RP2040-Zero and the Pico W.
+  - Task 2 (repositories service) done: package `repos` (GitHub `owner/name` or links, addresses, `http://` only in the local network; preview, add with the pinned key and the confirmed fingerprint, refresh daily with the update check and by hand, key changes wait for an admin, older releases and redefined catalog capabilities refused, `min_server`, claims and conflicts F1), the stored release verified on every read; routes `/api/repositories` (admins, audit), SSE topic `repositories`; `--repo-github-raw`/`--repo-github-web` for tests.
 
 ### M2: Side displays (after M8)
 - Display firmware on RP2350 + screen: state, animations (incl. variants), texts in flash, picture cache.
