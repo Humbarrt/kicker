@@ -1,0 +1,58 @@
+{
+  "waveshare_rp2040_zero": {
+    "name": "Waveshare RP2040-Zero",
+    "pins": [
+      {"gpio": 0, "label": "GP0", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 1, "label": "GP1", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 2, "label": "GP2", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 3, "label": "GP3", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 4, "label": "GP4", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 5, "label": "GP5", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 6, "label": "GP6", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 7, "label": "GP7", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 8, "label": "GP8", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 9, "label": "GP9", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 10, "label": "GP10", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 11, "label": "GP11", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 12, "label": "GP12", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 13, "label": "GP13", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 14, "label": "GP14", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 15, "label": "GP15", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 26, "label": "GP26", "kinds": ["input", "output", "pwm", "analog"]},
+      {"gpio": 27, "label": "GP27", "kinds": ["input", "output", "pwm", "analog"]},
+      {"gpio": 28, "label": "GP28", "kinds": ["input", "output", "pwm", "analog"]},
+      {"gpio": 29, "label": "GP29", "kinds": ["input", "output", "pwm", "analog"]}
+    ]
+  },
+  "rpipicow": {
+    "name": "Raspberry Pi Pico W",
+    "pins": [
+      {"gpio": 0, "label": "GP0", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 1, "label": "GP1", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 2, "label": "GP2", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 3, "label": "GP3", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 4, "label": "GP4", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 5, "label": "GP5", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 6, "label": "GP6", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 7, "label": "GP7", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 8, "label": "GP8", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 9, "label": "GP9", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 10, "label": "GP10", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 11, "label": "GP11", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 12, "label": "GP12", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 13, "label": "GP13", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 14, "label": "GP14", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 15, "label": "GP15", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 16, "label": "GP16", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 17, "label": "GP17", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 18, "label": "GP18", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 19, "label": "GP19", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 20, "label": "GP20", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 21, "label": "GP21", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 22, "label": "GP22", "kinds": ["input", "output", "pwm"]},
+      {"gpio": 26, "label": "GP26", "kinds": ["input", "output", "pwm", "analog"]},
+      {"gpio": 27, "label": "GP27", "kinds": ["input", "output", "pwm", "analog"]},
+      {"gpio": 28, "label": "GP28", "kinds": ["input", "output", "pwm", "analog"]}
+    ]
+  }
+}

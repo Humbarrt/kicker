@@ -84,7 +84,8 @@ func releaseKeygen(args []string) error {
 }
 
 // kicker release manifest --version V --url URL --out DIR [--notes FILE] [--min-version V]
-// [--firmware DIR] [server binaries…]: writes DIR/release.json and copies the firmware there.
+// [--min-server V] [--firmware DIR] [--catalog] [--boards FILE] [--components FILE]
+// [server binaries…]: writes DIR/release.json and copies the firmware there.
 func releaseManifest(args []string) error {
 	fs := flag.NewFlagSet("release manifest", flag.ExitOnError)
 	ver := fs.String("version", "", "release version, e.g. v1.2.3")
@@ -92,9 +93,14 @@ func releaseManifest(args []string) error {
 	out := fs.String("out", "dist", "folder for release.json and the firmware files")
 	notes := fs.String("notes", "", "release notes (markdown file)")
 	minVer := fs.String("min-version", "", "oldest version that may update to this one directly")
+	minServer := fs.String("min-server", "", "oldest kicker server that can use this release (repositories, spec 11)")
 	fw := fs.String("firmware", "", "firmware/modules folder with built modules (pio run)")
+	catalog := fs.Bool("catalog", false, "add the schemas of the catalog capabilities built into this binary (kicker's own releases)")
+	boards := fs.String("boards", "", "boards.json: the usable pins of each board (wiring editor)")
+	components := fs.String("components", "", "components.json: what the generic firmware can be wired with")
 	_ = fs.Parse(args)
-	b := release.Build{Version: *ver, MinVersion: *minVer, BaseURL: *url, Out: *out, Servers: fs.Args(), Firmware: *fw, Date: time.Now()}
+	b := release.Build{Version: *ver, MinVersion: *minVer, MinServer: *minServer, BaseURL: *url, Out: *out,
+		Servers: fs.Args(), Firmware: *fw, Catalog: *catalog, Boards: *boards, Components: *components, Date: time.Now()}
 	if *notes != "" {
 		text, err := os.ReadFile(*notes)
 		if err != nil {
@@ -113,7 +119,8 @@ func releaseManifest(args []string) error {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return err
 	}
-	fmt.Printf("%s: version %s, %d server binaries, %d firmware files\n", path, m.Version, len(m.Server), len(m.Firmware))
+	fmt.Printf("%s: version %s, %d server binaries, %d firmware files, %d modules, %d capabilities, %d boards\n",
+		path, m.Version, len(m.Server), len(m.Firmware), len(m.Modules), len(m.Capabilities), len(m.Boards))
 	return nil
 }
 

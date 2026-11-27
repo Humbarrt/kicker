@@ -11,6 +11,11 @@ A release is a GitHub release of `Humbarrt/kicker` with these files (spec 10 §3
 | `kicker-<module>-<version>-<board>.uf2` | firmware, one per module and board |
 | `kicker-catalog-<version>.tar.gz` | the JSON Schemas of the module protocol (not in `release.json`) |
 
+`release.json` also describes the modules (name, description, docs link and capabilities from
+each module's `[kicker]` section in `platformio.ini`), carries the schemas of the catalog
+capabilities (`--catalog`) and the usable pins of each board (`--boards firmware/boards.json`)
+for the wiring editor (spec 11 §2). A module without `name` fails the build.
+
 Only `release.json` is signed. A kicker trusts it only if the signature matches the public key
 built into its binary, and every other file only if its sha256 matches `release.json`.
 

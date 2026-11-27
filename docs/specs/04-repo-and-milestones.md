@@ -231,6 +231,8 @@ The milestone numbers are names, not positions: they stay the same so references
 - No central index (owner, 2026-11-27): admins add repositories – GitHub repos or HTTPS addresses with signed releases, the key pinned when added – that describe modules, ship their firmware and their own capabilities.
 - **Generic firmware with a stored pin map** (§10, option 2): one prebuilt `.uf2` per board; the wiring is set in the module's page in the UI and stored in the module's flash.
 - Tasks in spec 11 §8.
+- **Progress:**
+  - Task 1 (release format) done: `release.json` carries `min_server`, `modules`, `capabilities`, `components` and `boards`; `kicker release manifest` reads them from `[kicker]` and `capabilities/*.schema.json` (`--catalog`, `--boards`, `--components`, `--min-server`); `internal/jsonschema` validates the schema subset and reports like the protocol decoder; `firmware/boards.json` for the RP2040-Zero and the Pico W.
 
 ### M2: Side displays (after M8)
 - Display firmware on RP2350 + screen: state, animations (incl. variants), texts in flash, picture cache.

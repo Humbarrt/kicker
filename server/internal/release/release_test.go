@@ -2,6 +2,7 @@ package release
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -57,6 +58,10 @@ default_envs = rp2040-zero
 [kicker]
 manifest = kicker/goal-sensor
 version = 0.4.0   ; the firmware version
+name = Goal sensor
+description = Two light gates below the goals.
+docs = https://github.com/Humbarrt/kicker/tree/main/firmware/modules/goal-sensor
+capabilities = goal_sensor@1, kicker.test/beeper@1
 
 [env]
 framework = arduino
@@ -72,12 +77,24 @@ board = rpipicow
 	if err := os.WriteFile(filepath.Join(mod, "platformio.ini"), []byte(ini), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(mod, "capabilities"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	beeper := `{"title":"kicker.test/beeper@1","$defs":{"command.beep":{"type":"object","properties":{"ms":{"type":"integer","minimum":1}}}}}`
+	if err := os.WriteFile(filepath.Join(mod, "capabilities", "kicker.test~beeper@1.schema.json"), []byte(beeper), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	boards := filepath.Join(dir, "boards.json")
+	if err := os.WriteFile(boards, []byte(`{"waveshare_rp2040_zero":{"name":"RP2040-Zero","pins":[{"gpio":2,"label":"GP2","kinds":["input","output"]}]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	out := filepath.Join(dir, "dist")
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	b := Build{Version: "v1.2.0", Notes: "Fixes.", Date: time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC),
-		BaseURL: "https://github.com/Humbarrt/kicker/releases/download/v1.2.0/", Out: out, Servers: []string{srv}, Firmware: mods}
+		BaseURL: "https://github.com/Humbarrt/kicker/releases/download/v1.2.0/", Out: out, Servers: []string{srv}, Firmware: mods,
+		MinServer: "v1.1.0", Catalog: true, Boards: boards}
 	manifest, m, err := b.Manifest()
 	if err != nil {
 		t.Fatal(err)
@@ -242,5 +259,107 @@ func TestVersions(t *testing.T) {
 	}
 	if !Newer("1.2.0", "1.1.9") || Newer("1.1.9", "1.2.0") || Newer("1.2.0", "dev") || Newer("dev", "1.0.0") {
 		t.Error("Newer")
+	}
+}
+
+func TestManifestContents(t *testing.T) {
+	_, data, m := testRelease(t)
+	if m.MinServer != "1.1.0" || len(m.Boards) != 1 || m.Boards["waveshare_rp2040_zero"].Pins[0].GPIO != 2 {
+		t.Fatalf("min_server/boards: %+v", m)
+	}
+	mod, ok := m.ModuleFor("kicker/goal-sensor")
+	if !ok || mod.Name != "Goal sensor" || mod.Description == "" || len(mod.Capabilities) != 2 || mod.Capabilities[1] != "kicker.test/beeper@1" {
+		t.Fatalf("module: %+v", mod)
+	}
+	caps, err := m.CompiledCapabilities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caps["goal_sensor@1"] == nil || caps["display@1"] == nil || caps["kicker.test/beeper@1"].Commands["beep"] == nil {
+		t.Fatalf("capabilities: %v", sortedKeys(caps))
+	}
+	// Round trip: what Verify reads back is the same.
+	var back Manifest
+	if err := json.Unmarshal(data, &back); err != nil || back.Validate() != nil || len(back.Capabilities) != len(m.Capabilities) {
+		t.Fatalf("round trip: %v", err)
+	}
+}
+
+func TestBuildErrors(t *testing.T) {
+	write := func(t *testing.T, ini string, schemas map[string]string) Build {
+		dir := t.TempDir()
+		mod := filepath.Join(dir, "modules", "m")
+		_ = os.MkdirAll(filepath.Join(mod, ".pio", "build", "a"), 0o755)
+		_ = os.MkdirAll(filepath.Join(mod, "capabilities"), 0o755)
+		_ = os.WriteFile(filepath.Join(mod, ".pio", "build", "a", "firmware.uf2"), []byte("x"), 0o644)
+		_ = os.WriteFile(filepath.Join(mod, "platformio.ini"), []byte(ini+"\n[env:a]\nboard = b\n"), 0o644)
+		for name, s := range schemas {
+			_ = os.WriteFile(filepath.Join(mod, "capabilities", name), []byte(s), 0o644)
+		}
+		return Build{Version: "1.0.0", BaseURL: "https://x", Out: dir, Firmware: filepath.Join(dir, "modules")}
+	}
+	for _, tc := range []struct {
+		ini     string
+		schemas map[string]string
+		want    string
+	}{
+		{"[kicker]\nmanifest = acme/m\nversion = 1.0.0", nil, "name is missing"},
+		{"[kicker]\nmanifest = acme/m\nversion = 1.0.0\nname = M\ncapabilities = acme.x/y@1", nil, "no capabilities/acme.x~y@1.schema.json"},
+		{"[kicker]\nmanifest = acme/m\nversion = 1.0.0\nname = M\ncapabilities = acme.x/y@1",
+			map[string]string{"acme.x~y@1.schema.json": `{"$defs":{"config":{"pattern":"x"}}}`}, `unsupported keyword "pattern"`},
+		{"[kicker]\nmanifest = acme/m\nversion = 1.0.0\nname = M\ndocs = http://x.org", nil, "docs must be an https link"},
+		{"[kicker]\nmanifest = acme/m\nversion = 1.0.0\nname = M\ncapabilities = goal_sensor", nil, "needs @version"},
+		{"[kicker]\nmanifest = acme/m\nversion = 1.0.0\nname = M",
+			map[string]string{"goal_sensor@1.schema.json": `{"description":"mine"}`}, "a different schema for goal_sensor@1"},
+	} {
+		b := write(t, tc.ini, tc.schemas)
+		b.Catalog = true
+		if _, _, err := b.Manifest(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: got %v, want %q", tc.ini, err, tc.want)
+		}
+	}
+}
+
+func TestValidateContents(t *testing.T) {
+	base := func() Manifest {
+		return Manifest{Format: Format, Version: "1.0.0", Server: []Server{}, Firmware: []Firmware{},
+			Modules:      []ModuleInfo{{MF: "acme/strip", Name: "Strip", Capabilities: []string{"acme.led/strip@1"}}},
+			Capabilities: map[string]json.RawMessage{"acme.led/strip@1": json.RawMessage(`{"$defs":{"event.hot":{}}}`)},
+			Components: []Component{{Type: "goal_gate", FW: "kicker-generic", Capability: "goal_sensor@1", Name: "Light gate",
+				Pins: []ComponentPin{{Name: "in", Kind: "input"}}, Options: json.RawMessage(`{"type":"object"}`)}},
+			Boards: map[string]Board{"zero": {Name: "Zero", Pins: []BoardPin{{GPIO: 0, Label: "GP0", Kinds: []string{"input"}}}}},
+		}
+	}
+	if err := base().Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		change func(*Manifest)
+		want   string
+	}{
+		{func(m *Manifest) { m.MinServer = "one" }, "min_server"},
+		{func(m *Manifest) { m.Modules[0].MF = "Acme/Strip" }, "mf is vendor/name"},
+		{func(m *Manifest) { m.Modules = append(m.Modules, m.Modules[0]) }, "listed twice"},
+		{func(m *Manifest) { m.Modules[0].Name = "" }, "no name"},
+		{func(m *Manifest) { m.Modules[0].Capabilities = []string{"acme.led/other@1"} }, "has no schema in this release"},
+		{func(m *Manifest) {
+			m.Capabilities["acme.led/strip@1"] = json.RawMessage(`{"$defs":{"config":{"oneOf":[]}}}`)
+		}, "unsupported keyword"},
+		{func(m *Manifest) { m.Components[0].Pins = nil }, "no pins"},
+		{func(m *Manifest) { m.Components[0].Pins[0].Kind = "i2c" }, "kind one of"},
+		{func(m *Manifest) { m.Components[0].Options = json.RawMessage(`{"format":"x"}`) }, "options"},
+		{func(m *Manifest) { m.Components = append(m.Components, m.Components[0]) }, "listed twice"},
+		{func(m *Manifest) {
+			m.Boards["zero"] = Board{Name: "Zero", Pins: []BoardPin{{GPIO: 0, Label: "a", Kinds: []string{"input"}}, {GPIO: 0, Label: "b", Kinds: []string{"input"}}}}
+		}, "unique gpio"},
+		{func(m *Manifest) {
+			m.Boards["zero"] = Board{Name: "Zero", Pins: []BoardPin{{GPIO: 0, Label: "a", Kinds: []string{"spi"}}}}
+		}, "unknown kind"},
+	} {
+		m := base()
+		tc.change(&m)
+		if err := m.Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("got %v, want %q", err, tc.want)
+		}
 	}
 }

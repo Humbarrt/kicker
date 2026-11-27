@@ -37,9 +37,19 @@ type Manifest struct {
 	Notes   string    `json:"notes"` // markdown
 	// MinVersion: the oldest version that may update to this one directly ("" = any). Older
 	// kickers first update to an intermediate release.
-	MinVersion string     `json:"min_version,omitempty"`
-	Server     []Server   `json:"server"`
-	Firmware   []Firmware `json:"firmware"`
+	MinVersion string `json:"min_version,omitempty"`
+	// MinServer: the oldest kicker server that can use this release ("" = any). For repositories
+	// (spec 11 §2): an older kicker shows "needs kicker X.Y.Z" and offers nothing from it.
+	MinServer string     `json:"min_server,omitempty"`
+	Server    []Server   `json:"server"`
+	Firmware  []Firmware `json:"firmware"`
+
+	// Spec 11 §2 (contents.go): what the modules page, the capability checks and the wiring
+	// editor need.
+	Modules      []ModuleInfo               `json:"modules,omitempty"`
+	Capabilities map[string]json.RawMessage `json:"capabilities,omitempty"` // key → capability schema
+	Components   []Component                `json:"components,omitempty"`
+	Boards       map[string]Board           `json:"boards,omitempty"` // board id (hw) → pins
 }
 
 // Asset is a file of the release, checked by its sha256.
@@ -112,6 +122,11 @@ func (m Manifest) Validate() error {
 			return bad("min_version %q", m.MinVersion)
 		}
 	}
+	if m.MinServer != "" {
+		if _, err := ParseVersion(m.MinServer); err != nil {
+			return bad("min_server %q", m.MinServer)
+		}
+	}
 	check := func(a Asset) error {
 		if a.Name == "" || strings.ContainsAny(a.Name, `/\`) || a.URL == "" || a.Size <= 0 {
 			return bad("asset %q", a.Name)
@@ -137,7 +152,7 @@ func (m Manifest) Validate() error {
 			return bad("firmware %q", f.Name)
 		}
 	}
-	return nil
+	return m.validateContents(bad)
 }
 
 // ServerFor returns the server binary for an OS and architecture.

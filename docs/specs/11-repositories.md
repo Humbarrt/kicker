@@ -63,7 +63,7 @@ Our own releases carry them too, generated in CI.
 - **Schema subset:** the server validates payloads itself and understands what our generator emits: `type` (object, string, integer, number, boolean, array), `properties`, `required`, `additionalProperties`, `enum`, `const`, `minimum`, `maximum`, `minItems`, `maxItems`, `items`, `title`, `description`. A schema using anything else is refused when the release is loaded, with the keyword named.
 
 ### Built for authors
-- `kicker release manifest` reads `name`, `description`, `docs` and `capabilities` from a module's `platformio.ini` `[kicker]` section (next to `manifest` and `version`), and the capability schemas from `<module>/capabilities/*.schema.json`.
+- `kicker release manifest` reads `name`, `description`, `docs` and `capabilities` from a module's `platformio.ini` `[kicker]` section (next to `manifest` and `version`), and the capability schemas from `<module>/capabilities/*.schema.json` (the file name is the key with `/` written as `~`, e.g. `acme.led~strip@1.schema.json`).
 - `docs/repositories.md`: making a repository – the layout, signing with `kicker release keygen`/`sign`, a GitHub Actions workflow to copy, hosting the files yourself.
 
 ## 3. The repositories on a kicker
@@ -109,7 +109,7 @@ One prebuilt firmware per board: `kicker/generic`, from our repository. The wiri
   ```json
   "boards": { "waveshare_rp2040_zero": { "name": "RP2040-Zero", "pins": [ { "gpio": 0, "label": "GP0", "kinds": ["input", "output", "pwm"] } ] } }
   ```
-  Kept by hand in `firmware/boards.json`.
+  Kept by hand in `firmware/boards.json`: only the pins on the board's edge, without the ones the board itself uses (the RP2040-Zero's RGB LED on GP16, the Pico W's radio on GP23–25 and 29).
 - **Protocol** (additive, protocol version stays 1):
   - `announce` gains `wr:1`: the module takes wiring.
   - Server → module `wiring` `{id}`: the module answers with its current wiring – `{"t":"wiring","id":7,"d":{"c":[{"type":"goal_gate","i":"a","pins":{"in":2},"o":{"level":"low"}}]}}` (up to 16 entries, under 1 KB).

@@ -141,7 +141,7 @@ func setup(t *testing.T) (*Service, *fakeWorld) {
 	dir := t.TempDir()
 	mod := filepath.Join(dir, "modules", "goal-sensor")
 	_ = os.MkdirAll(filepath.Join(mod, ".pio", "build", "zero"), 0o755)
-	_ = os.WriteFile(filepath.Join(mod, "platformio.ini"), []byte("[kicker]\nmanifest = kicker/goal-sensor\nversion = 0.5.0\n[env:zero]\nboard = waveshare_rp2040_zero\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(mod, "platformio.ini"), []byte("[kicker]\nmanifest = kicker/goal-sensor\nname = Goal sensor\nversion = 0.5.0\n[env:zero]\nboard = waveshare_rp2040_zero\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(mod, ".pio", "build", "zero", "firmware.uf2"), makeUF2(8, FamilyRP2040), 0o644)
 	out := filepath.Join(dir, "dist")
 	_ = os.MkdirAll(out, 0o755)

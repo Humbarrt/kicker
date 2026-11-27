@@ -90,7 +90,8 @@ jobs:
         run: |
           dist/kicker-linux-amd64 release manifest --version "$GITHUB_REF_NAME" --notes notes.md --out dist \
             --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" \
-            --firmware firmware/modules dist/kicker-linux-arm64 dist/kicker-linux-amd64
+            --firmware firmware/modules --catalog --boards firmware/boards.json \
+            dist/kicker-linux-arm64 dist/kicker-linux-amd64
           tar -czf "dist/kicker-catalog-$VERSION.tar.gz" catalog
 
       - name: Sign
