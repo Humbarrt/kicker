@@ -385,16 +385,19 @@ export type ModuleInfo = {
 	usb_path: string;
 	connected_at: string;
 	caps: CapView[] | null;
+	/** What the module's repository says about it (spec 11 §5); missing = no repository describes it. */
+	about?: { repo: string; repo_name: string; builtin: boolean; name?: string; description?: string; docs?: string };
 };
 
 /** Module firmware updates (spec 10 §4). */
-export type FirmwareOffer = { uid: string; name: string; current: string; version: string; file: string };
+export type FirmwareOffer = { uid: string; name: string; current: string; version: string; file: string; repo: string; repo_name: string };
 export type FirmwareJob = {
 	uid: string; // or "drive:<name>"
 	name: string;
 	from: string;
 	to: string; // "" = an uploaded file
 	file: string;
+	repo_name?: string; // where the file comes from ("" = uploaded)
 	step: 'queued' | 'download' | 'bootloader' | 'write' | 'restart' | 'done' | 'failed';
 	error?: string;
 	log: string[];
@@ -404,7 +407,7 @@ export type FirmwareJob = {
 export type BootDrive = { name: string; dev: string; usb_path: string; chip: string };
 export type FirmwareStatus = {
 	release: string;
-	files: { name: string; mf: string; hw: string; version: string }[];
+	files: { name: string; mf: string; hw: string; version: string; repo: string; repo_name: string }[];
 	offers: FirmwareOffer[];
 	jobs: FirmwareJob[];
 	drives: BootDrive[];

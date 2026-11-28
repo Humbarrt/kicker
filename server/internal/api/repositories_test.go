@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Humbarrt/kicker/server/internal/auth"
+	"github.com/Humbarrt/kicker/server/internal/modules"
 	"github.com/Humbarrt/kicker/server/internal/release"
 	"github.com/Humbarrt/kicker/server/internal/repos"
 	"github.com/Humbarrt/kicker/server/internal/store"
@@ -50,7 +51,7 @@ func TestRepositoryRoutes(t *testing.T) {
 	files["/acme/latest/release.json"], files["/acme/latest/release.json.minisig"] = man, sig
 
 	svc := repos.New(repos.Options{Store: st, Version: "0.7.0"})
-	srv := httptest.NewServer(NewRouter(Options{Auth: as, Repos: svc, UI: webui.HandlerFS(fstest.MapFS{})}))
+	srv := httptest.NewServer(NewRouter(Options{Auth: as, Repos: svc, Modules: repoHost{}, UI: webui.HandlerFS(fstest.MapFS{})}))
 	defer srv.Close()
 	do := func(token, method, path, body string) (int, map[string]any) {
 		t.Helper()
@@ -93,6 +94,32 @@ func TestRepositoryRoutes(t *testing.T) {
 		t.Fatalf("add: %d %v", code, r)
 	}
 	id := r["id"].(string)
+
+	// the modules page: each module with what its repository says about it
+	resp, raw := func() (*http.Response, []byte) {
+		req, _ := http.NewRequest("GET", srv.URL+"/api/modules", nil)
+		req.Header.Set("Authorization", "Bearer "+admin)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp, b
+	}()
+	var mods []ModuleView
+	if err := json.Unmarshal(raw, &mods); err != nil || resp.StatusCode != 200 || len(mods) != 3 {
+		t.Fatalf("modules: %d %s", resp.StatusCode, raw)
+	}
+	if a := mods[0].About; a == nil || a.RepoName != "Acme modules" || a.Name != "LED strip" || mods[0].UID != "L1" {
+		t.Errorf("described module: %+v", mods[0])
+	}
+	if a := mods[1].About; a == nil || !a.Builtin {
+		t.Errorf("kicker's own module: %+v", mods[1])
+	}
+	if mods[2].About != nil {
+		t.Errorf("a module no repository describes: %+v", mods[2])
+	}
 	if code, v := do(admin, "POST", "/api/repositories", source); code != 409 || v["code"] != "exists" {
 		t.Errorf("twice: %d %v", code, v)
 	}
@@ -126,4 +153,11 @@ func TestRepositoryRoutes(t *testing.T) {
 	if len(actions) != 2 || !strings.Contains(strings.Join(actions, ";"), "repository_added Acme modules, key "+fp) {
 		t.Errorf("audit: %v", actions)
 	}
+}
+
+type repoHost struct{ fakeHost }
+
+func (repoHost) Modules() []modules.ModuleInfo {
+	return []modules.ModuleInfo{{UID: "L1", Name: "Strip", Manifest: "acme/led-strip"},
+		{UID: "G1", Name: "Goals", Manifest: "kicker/goal-sensor"}, {UID: "X1", Name: "Mystery", Manifest: "nobody/thing"}}
 }

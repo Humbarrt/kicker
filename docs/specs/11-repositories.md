@@ -69,7 +69,7 @@ Our own releases carry them too, generated in CI.
 ## 3. The repositories on a kicker
 - **Built in:** `Humbarrt/kicker`, always first, can't be removed. Its key is the one built into the binary, and its release is the **running version's** (spec 10 §4): the firmware made for this server. Its `modules`, `capabilities` (the catalog), `components` and `boards` come from there too.
 - **Added** repositories: their **newest** release.
-- **Which repository a module belongs to:** the first one, in the order they were added (the built-in one first), whose `release.json` lists the module's `mf` (F1). A later repository claiming the same `mf` or capability id is shown as "conflicts with <repo>" for it and is ignored for it.
+- **Which repository a module belongs to:** the first one, in the order they were added (the built-in one first), whose `release.json` lists the module's `mf` (F1). A later repository claiming the same `mf` or capability id is shown as "conflicts with <repo>" for it and is ignored for it. Modules named `kicker/…` always belong to the built-in repository, even before its release is loaded: a release from another repository that lists one is refused, so no repository can offer firmware for the kicker project's own modules.
 - **Refresh:** daily (with the update check, if that is on) and by "Refresh" on the repositories page; at most hourly per repository otherwise. A repository that can't be reached keeps its last verified release and shows the error. A release older than the one in use is refused, so an old signed release can't be replayed (plain `http://` in the local network has no other protection against that).
 - **Stored:** the repository list in the settings (kind, address, name, author, pinned key, who added it and when), the last verified `release.json` + signature per repository (verified again on every read), downloaded firmware in `<data>/firmware` (spec 10 §4). Backups include them (they are in the database).
 
@@ -87,7 +87,7 @@ Our own releases carry them too, generated in CI.
 
 ## 5. What repositories add to the kicker
 - **Modules page:** a module shows its repository's name and description ("LED strip · Acme kicker modules"), a link to its docs, and firmware offers from its repository. A module whose `mf` no repository claims shows "No repository describes this module" with a link to the repositories page.
-- **Firmware updates** (spec 10 §4): offers from every repository; "Update all" spans them. Flashing a module in its bootloader offers the files of all repositories.
+- **Firmware updates** (spec 10 §4): offers from every repository – a module's only from the repository it belongs to, and none while that repository's key change waits; "Update all" spans them. Files of an added repository are cached in `<data>/firmware/<repository id>/`. The audit entry `firmware_update` names the module, both versions and the repository. Flashing a module in its bootloader offers the files of all repositories.
 - **Third-party capabilities:** with a schema from the module's repository, the server
   - validates params, events, command arguments and config like the catalog's (spec 01 §6), with the same console messages
   - shows a **device panel** on the module card: the instance's status, its last events (with their data), a **config form** generated from the config schema (saved on the server and sent like catalog config), and a button per command with a form for its arguments

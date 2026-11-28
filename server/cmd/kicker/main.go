@@ -325,12 +325,6 @@ func serve(args []string) error {
 		Restart: requestRestart,
 	})
 	go updater.Run(ctx)
-	firmwareSvc := firmware.New(firmware.Options{Host: host, Releases: updater, DataDir: *dataDir, Bus: events,
-		Busy: func() bool {
-			p := tbl.View().Phase
-			return p == string(engine.PhasePlaying) || p == string(engine.PhasePregame)
-		},
-	})
 	hosts := repos.DefaultHosts
 	if *repoRaw != "" {
 		hosts.Raw = *repoRaw
@@ -344,9 +338,28 @@ func serve(args []string) error {
 			cfg, err := updater.Config(ctx)
 			return err == nil && cfg.Check
 		},
-		Ready: ob.Done,
+		Ready:    ob.Done,
+		OnChange: func() { events.Publish(firmware.Topic, nil) }, // the offers and the badge
 	})
 	go repositories.Run(ctx)
+	// firmware from every repository: kicker's own first, then the added ones (spec 11 §5)
+	firmwareSources := firmware.SourcesFunc(func(ctx context.Context) ([]firmware.Source, error) {
+		snap, err := repositories.Snapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]firmware.Source, 0, len(snap.Entries))
+		for _, e := range snap.Entries {
+			out = append(out, firmware.Source{Repo: e.ID, RepoName: e.Name, Builtin: e.Builtin, Trusted: e.Trusted, Manifest: e.Manifest})
+		}
+		return out, nil
+	})
+	firmwareSvc := firmware.New(firmware.Options{Host: host, Sources: firmwareSources, Download: updater, DataDir: *dataDir, Bus: events,
+		Busy: func() bool {
+			p := tbl.View().Phase
+			return p == string(engine.PhasePlaying) || p == string(engine.PhasePregame)
+		},
+	})
 	go func() {
 		select {
 		case <-tbl.Ready(): // database open and migrated, the table restored

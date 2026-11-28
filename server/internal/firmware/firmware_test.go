@@ -2,7 +2,9 @@ package firmware
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
@@ -69,6 +71,7 @@ type fakeWorld struct {
 	flashVer string // the version the module comes back with
 	noDrive  bool   // the module never shows up as a drive
 	chip     string
+	rel      *fakeReleases
 }
 
 func (w *fakeWorld) Modules() []modules.ModuleInfo {
@@ -119,13 +122,24 @@ func (w *fakeWorld) Write(_ context.Context, d Drive, u UF2) error {
 }
 
 type fakeReleases struct {
-	m     *release.Manifest
-	files map[string][]byte
+	mu      sync.Mutex
+	sources []Source
+	files   map[string][]byte // by URL
+	paths   []string          // where files were downloaded to
 }
 
-func (r fakeReleases) CurrentRelease(context.Context) (*release.Manifest, error) { return r.m, nil }
-func (r fakeReleases) Download(_ context.Context, a release.Asset, path string) error {
-	if err := os.WriteFile(path, r.files[a.Name], 0o644); err != nil {
+func (r *fakeReleases) FirmwareSources(context.Context) ([]Source, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]Source(nil), r.sources...), nil
+}
+
+func (r *fakeReleases) Download(_ context.Context, a release.Asset, path string) error {
+	r.mu.Lock()
+	r.paths = append(r.paths, path)
+	data := r.files[a.URL]
+	r.mu.Unlock()
+	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return err
 	}
 	return a.CheckFile(path)
@@ -151,9 +165,10 @@ func setup(t *testing.T) (*Service, *fakeWorld) {
 	}
 	files := map[string][]byte{}
 	for _, f := range m.Firmware {
-		files[f.Name], _ = os.ReadFile(filepath.Join(out, f.Name))
+		files[f.URL], _ = os.ReadFile(filepath.Join(out, f.Name))
 	}
-	s := New(Options{Host: w, Drives: w, Releases: fakeReleases{&m, files}, DataDir: t.TempDir(),
+	w.rel = &fakeReleases{sources: []Source{{Repo: BuiltinRepo, RepoName: "Kicker", Builtin: true, Trusted: true, Manifest: &m}}, files: files}
+	s := New(Options{Host: w, Drives: w, Sources: w.rel, Download: w.rel, DataDir: t.TempDir(),
 		BootWait: time.Second, BackWait: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	return s, w
 }
@@ -241,7 +256,7 @@ func TestUpdateFailures(t *testing.T) {
 		t.Fatalf("the waiting module should be listed: %+v", st.Drives)
 	}
 	// … and can be flashed with an uploaded file for its chip
-	if err := s.FlashDrive(ctx, "sda", "own.uf2", makeUF2(2, FamilyRP2350ARMS)); err != nil {
+	if err := s.FlashDrive(ctx, "sda", "", "own.uf2", makeUF2(2, FamilyRP2350ARMS)); err != nil {
 		t.Fatal(err)
 	}
 	if j := wait(t, s, "drive:sda"); j.Step != "done" || len(w.written) != 1 {
@@ -318,6 +333,85 @@ func TestWriteRaw(t *testing.T) {
 	if os.Getuid() != 0 { // root may write anyway
 		if err := writeRaw(dev, data); !errors.Is(err, os.ErrPermission) {
 			t.Errorf("read-only: %v", err)
+		}
+	}
+}
+
+// A repository's firmware: offered only by the repository that claims the module first (F1),
+// not while its key change waits, and cached in a folder of its own (spec 11 §5).
+func TestRepositories(t *testing.T) {
+	ctx := context.Background()
+	s, w := setup(t)
+	uf2 := makeUF2(8, FamilyRP2040)
+	sum := sha256.Sum256(uf2)
+	fw := func(repo, version string) release.Firmware {
+		return release.Firmware{Asset: release.Asset{Name: "coin-" + version + ".uf2", URL: "https://" + repo + "/coin-" + version + ".uf2",
+			SHA256: hex.EncodeToString(sum[:]), Size: int64(len(uf2))}, MF: "acme/coin", HW: "waveshare_rp2040_zero",
+			FW: "coin", FWVer: version, Upd: "uf2"}
+	}
+	w.mu.Lock()
+	w.mods["m2"].Manifest = "acme/coin" // a third-party module
+	w.mu.Unlock()
+	acme := &release.Manifest{Version: "0.3.0", Firmware: []release.Firmware{fw("acme", "0.2.0")}}
+	other := &release.Manifest{Version: "9.0.0", Firmware: []release.Firmware{fw("other", "9.0.0")}}
+	w.rel.mu.Lock()
+	w.rel.files["https://acme/coin-0.2.0.uf2"] = uf2
+	w.rel.sources = append(w.rel.sources,
+		Source{Repo: "a1", RepoName: "Acme", Trusted: true, Manifest: acme},
+		Source{Repo: "o1", RepoName: "Other", Trusted: true, Manifest: other})
+	w.rel.mu.Unlock()
+
+	offers := map[string]Offer{}
+	for _, o := range s.Offers(ctx) {
+		offers[o.UID] = o
+	}
+	if o := offers["m2"]; o.Version != "0.2.0" || o.RepoName != "Acme" || o.Repo != "a1" {
+		t.Fatalf("the first repository claiming the module offers it: %+v", offers)
+	}
+	if o := offers["m1"]; o.RepoName != "Kicker" {
+		t.Errorf("kicker's own: %+v", o)
+	}
+	// a repository can't offer firmware for the kicker project's modules
+	if src, ok := owner([]Source{{Repo: "a1", Trusted: true, Manifest: &release.Manifest{Firmware: []release.Firmware{{MF: "kicker/goal-sensor"}}}}}, "kicker/goal-sensor"); ok {
+		t.Errorf("kicker/ claimed by %+v", src)
+	}
+	st := s.Status(ctx)
+	repos := map[string]int{}
+	for _, f := range st.Files {
+		repos[f.RepoName]++
+	}
+	if repos["Kicker"] != 1 || repos["Acme"] != 1 || repos["Other"] != 1 {
+		t.Errorf("files of every trusted repository: %v", repos)
+	}
+
+	// updating downloads into the repository's folder and names it in the job
+	w.flashVer = "0.2.0"
+	if err := s.Update(ctx, []string{"m2"}); err != nil {
+		t.Fatal(err)
+	}
+	if j := wait(t, s, "m2"); j.Step != "done" || j.RepoName != "Acme" {
+		t.Fatalf("update: %+v", j)
+	}
+	if p := w.rel.paths[len(w.rel.paths)-1]; filepath.Base(filepath.Dir(p)) != "a1" {
+		t.Errorf("cached in %s", p)
+	}
+
+	// a key change: the repository keeps its claim, but nothing is offered or listed from it
+	w.rel.mu.Lock()
+	w.rel.sources[1].Trusted = false
+	acme.Firmware[0] = fw("acme", "0.3.0")
+	w.rel.mu.Unlock()
+	for _, o := range s.Offers(ctx) {
+		if o.UID == "m2" {
+			t.Errorf("offered from an untrusted repository: %+v", o)
+		}
+	}
+	if err := s.Update(ctx, []string{"m2"}); !errors.Is(err, ErrNoOffer) {
+		t.Errorf("update from an untrusted repository: %v", err)
+	}
+	for _, f := range s.Status(ctx).Files {
+		if f.RepoName == "Acme" {
+			t.Error("files of an untrusted repository listed")
 		}
 	}
 }

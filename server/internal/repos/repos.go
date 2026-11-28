@@ -72,6 +72,8 @@ type Options struct {
 	// AutoRefresh: refresh daily (the update check setting); Ready: the server has started.
 	AutoRefresh func(ctx context.Context) bool
 	Ready       func() bool
+	// OnChange runs after a repository or its release changed (the firmware offers change too).
+	OnChange func()
 }
 
 // Service keeps the repositories.
@@ -158,6 +160,9 @@ func (s *Service) changed() {
 	s.snapMu.Unlock()
 	if s.o.Bus != nil {
 		s.o.Bus.Publish(Topic, nil)
+	}
+	if s.o.OnChange != nil {
+		s.o.OnChange()
 	}
 }
 
@@ -249,13 +254,23 @@ type Snapshot struct {
 	caps    map[string]*Entry // capability key → owner
 }
 
+// OwnPrefix: modules named kicker/… belong to kicker's own repository, even before its release
+// is loaded; no other repository can claim them.
+const OwnPrefix = "kicker/"
+
 // Module returns the repository that describes a module (by mf) and its description.
 func (sn *Snapshot) Module(mf string) (*Entry, release.ModuleInfo, bool) {
 	e := sn.modules[mf]
+	if e == nil && strings.HasPrefix(mf, OwnPrefix) && len(sn.Entries) > 0 {
+		e = sn.Entries[0] // kicker's own
+	}
 	if e == nil {
 		return nil, release.ModuleInfo{}, false
 	}
-	info, _ := e.Manifest.ModuleFor(mf)
+	var info release.ModuleInfo
+	if e.Manifest != nil {
+		info, _ = e.Manifest.ModuleFor(mf)
+	}
 	return e, info, true
 }
 
@@ -269,7 +284,7 @@ func (sn *Snapshot) Capability(key string) (*jsonschema.Capability, *Entry, bool
 }
 
 // snapshotTTL: kicker's own release can be loaded by the update service in the background.
-const snapshotTTL = time.Minute
+const snapshotTTL = 10 * time.Second
 
 // Snapshot returns the current repositories with their verified releases.
 func (s *Service) Snapshot(ctx context.Context) (*Snapshot, error) {
@@ -479,6 +494,11 @@ func (s *Service) verify(man, sig []byte, key string) (release.Manifest, error) 
 	for key := range m.Capabilities {
 		if _, _, third, _ := jsonschema.ParseKey(key); !third {
 			return release.Manifest{}, fmt.Errorf("release.json redefines the catalog capability %s", key)
+		}
+	}
+	for _, mf := range claimedModules(&m) {
+		if strings.HasPrefix(mf, OwnPrefix) {
+			return release.Manifest{}, fmt.Errorf("release.json claims %s – modules named %s… belong to the kicker project", mf, OwnPrefix)
 		}
 	}
 	return m, nil

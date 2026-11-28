@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -13,8 +14,10 @@ import (
 // MaxFirmwareUpload limits an uploaded .uf2 (an RP2350 has 16 MB flash at most; UF2 doubles it).
 const MaxFirmwareUpload = 64 << 20
 
-// FlashDriveInput flashes a module waiting in its bootloader with a file of the release.
+// FlashDriveInput flashes a module waiting in its bootloader with a file of a repository's
+// release ("" = kicker's own).
 type FlashDriveInput struct {
+	Repo string `json:"repo"`
 	File string `json:"file" binding:"required"`
 }
 
@@ -51,11 +54,18 @@ func (o Options) firmwareRoutes(api *gin.RouterGroup) {
 		if !bind(c, &in) {
 			return
 		}
+		offers := map[string]firmware.Offer{}
+		for _, of := range f.Offers(c.Request.Context()) {
+			offers[of.UID] = of
+		}
 		if err := f.Update(c.Request.Context(), in.UIDs); err != nil {
 			firmwareError(c, err)
 			return
 		}
-		o.audit(c, "firmware_update", "", "")
+		for _, uid := range in.UIDs { // one entry per module, naming the repository (spec 11 §4)
+			of := offers[uid]
+			o.audit(c, "firmware_update", uid, fmt.Sprintf("%s %s → %s from %s", of.Name, of.Current, of.Version, of.RepoName))
+		}
 		status(c)
 	})
 	readFile := func(c *gin.Context) (string, []byte, bool) {
@@ -95,10 +105,15 @@ func (o Options) firmwareRoutes(api *gin.RouterGroup) {
 		if !bind(c, &in) {
 			return
 		}
-		if err := f.FlashDrive(c.Request.Context(), c.Param("name"), in.File, nil); err != nil {
+		repo := in.Repo
+		if repo == "" {
+			repo = firmware.BuiltinRepo
+		}
+		if err := f.FlashDrive(c.Request.Context(), c.Param("name"), repo, in.File, nil); err != nil {
 			firmwareError(c, err)
 			return
 		}
+		o.audit(c, "firmware_update", c.Param("name"), in.File+" from "+repo)
 		status(c)
 	})
 	g.POST("/drives/:name/upload", func(c *gin.Context) {
@@ -106,7 +121,7 @@ func (o Options) firmwareRoutes(api *gin.RouterGroup) {
 		if !ok {
 			return
 		}
-		if err := f.FlashDrive(c.Request.Context(), c.Param("name"), name, data); err != nil {
+		if err := f.FlashDrive(c.Request.Context(), c.Param("name"), "", name, data); err != nil {
 			firmwareError(c, err)
 			return
 		}

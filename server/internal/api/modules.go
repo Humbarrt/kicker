@@ -12,6 +12,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/modules"
 	"github.com/Humbarrt/kicker/server/internal/modules/transport"
 	"github.com/Humbarrt/kicker/server/internal/modules/virtual"
+	"github.com/Humbarrt/kicker/server/internal/repos"
 	"github.com/Humbarrt/kicker/server/internal/sim"
 )
 
@@ -95,7 +96,7 @@ func moduleError(c *gin.Context, err error) {
 func (o Options) moduleRoutes(api *gin.RouterGroup) {
 	h := o.Modules
 	admin := api.Group("/modules", RequireAdmin)
-	admin.GET("", func(c *gin.Context) { c.JSON(http.StatusOK, h.Modules()) })
+	admin.GET("", func(c *gin.Context) { c.JSON(http.StatusOK, o.moduleViews(c.Request.Context(), h.Modules())) })
 	admin.GET("/:uid/console", func(c *gin.Context) {
 		lines := h.Console(c.Param("uid"))
 		out := make([]ConsoleLine, 0, len(lines))
@@ -257,4 +258,39 @@ func simResult(c *gin.Context, err error) {
 	default:
 		fail(c, http.StatusInternalServerError, "internal", err.Error())
 	}
+}
+
+// ModuleView is a module with what its repository says about it (spec 11 §5).
+type ModuleView struct {
+	modules.ModuleInfo
+	// About: the repository that describes the module (F1); nil = none does (or no repositories).
+	About *ModuleAbout `json:"about,omitempty"`
+}
+
+// ModuleAbout is a module's description from its repository.
+type ModuleAbout struct {
+	Repo        string `json:"repo"`
+	RepoName    string `json:"repo_name"`
+	Builtin     bool   `json:"builtin"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Docs        string `json:"docs,omitempty"`
+}
+
+func (o Options) moduleViews(ctx context.Context, list []modules.ModuleInfo) []ModuleView {
+	out := make([]ModuleView, 0, len(list))
+	var snap *repos.Snapshot
+	if o.Repos != nil {
+		snap, _ = o.Repos.Snapshot(ctx)
+	}
+	for _, m := range list {
+		v := ModuleView{ModuleInfo: m}
+		if snap != nil && m.Manifest != "" {
+			if e, info, ok := snap.Module(m.Manifest); ok {
+				v.About = &ModuleAbout{Repo: e.ID, RepoName: e.Name, Builtin: e.Builtin, Name: info.Name, Description: info.Description, Docs: info.Docs}
+			}
+		}
+		out = append(out, v)
+	}
+	return out
 }

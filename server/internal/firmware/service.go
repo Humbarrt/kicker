@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +26,9 @@ import (
 // Topic is the SSE topic for offers, progress and results (admins).
 const Topic = "firmware"
 
+// BuiltinRepo is the id of kicker's own repository (repos.BuiltinID).
+const BuiltinRepo = "kicker"
+
 // Host is the part of the module host the updater uses.
 type Host interface {
 	Modules() []modules.ModuleInfo
@@ -32,9 +36,30 @@ type Host interface {
 	VirtualModule(uid string) *virtual.Module
 }
 
-// Releases gives the running version's release and downloads its files (update.Service).
-type Releases interface {
-	CurrentRelease(ctx context.Context) (*release.Manifest, error)
+// Source is a repository's release with firmware (spec 11 §5): kicker's own (the running
+// version's release) first, then the added repositories in the order they were added.
+type Source struct {
+	Repo     string // repository id ("kicker" = built in)
+	RepoName string
+	Builtin  bool
+	// Trusted: firmware may be offered from it (false while a changed key waits for an admin).
+	Trusted  bool
+	Manifest *release.Manifest
+}
+
+// Sources lists the firmware sources in claim order (repos.Service via SourcesFunc).
+type Sources interface {
+	FirmwareSources(ctx context.Context) ([]Source, error)
+}
+
+// SourcesFunc adapts a function to Sources.
+type SourcesFunc func(ctx context.Context) ([]Source, error)
+
+// FirmwareSources calls f.
+func (f SourcesFunc) FirmwareSources(ctx context.Context) ([]Source, error) { return f(ctx) }
+
+// Downloader fetches a file of a release and checks it (update.Service).
+type Downloader interface {
 	Download(ctx context.Context, a release.Asset, path string) error
 }
 
@@ -42,7 +67,8 @@ type Releases interface {
 type Options struct {
 	Host     Host
 	Drives   Drives
-	Releases Releases
+	Sources  Sources
+	Download Downloader
 	DataDir  string // firmware files are kept in <data>/firmware
 	Bus      *bus.Bus
 	Logger   *slog.Logger
@@ -56,35 +82,42 @@ type Options struct {
 
 // Offer is a firmware update available for a module.
 type Offer struct {
-	UID     string `json:"uid"`
-	Name    string `json:"name"`
-	Current string `json:"current"`
-	Version string `json:"version"`
-	File    string `json:"file"`
+	UID      string `json:"uid"`
+	Name     string `json:"name"`
+	Current  string `json:"current"`
+	Version  string `json:"version"`
+	File     string `json:"file"`
+	Repo     string `json:"repo"`
+	RepoName string `json:"repo_name"`
 }
 
-// File is a firmware file of the release.
+// File is a firmware file of a repository's release.
 type File struct {
-	Name    string `json:"name"`
-	MF      string `json:"mf"`
-	HW      string `json:"hw"`
-	Version string `json:"version"`
+	Name     string `json:"name"`
+	MF       string `json:"mf"`
+	HW       string `json:"hw"`
+	Version  string `json:"version"`
+	Repo     string `json:"repo"`
+	RepoName string `json:"repo_name"`
 }
 
 // Job is one module update: queued, running or finished.
 type Job struct {
-	UID     string    `json:"uid"`
-	Name    string    `json:"name"`
-	From    string    `json:"from"`
-	To      string    `json:"to"` // "" = an uploaded file
-	File    string    `json:"file"`
-	Step    string    `json:"step"` // queued, download, bootloader, write, restart, done, failed
-	Error   string    `json:"error,omitempty"`
-	Log     []string  `json:"log"`
-	Started time.Time `json:"started"`
-	Ended   time.Time `json:"ended,omitzero"`
+	UID  string `json:"uid"`
+	Name string `json:"name"`
+	From string `json:"from"`
+	To   string `json:"to"` // "" = an uploaded file
+	File string `json:"file"`
+	// RepoName: the repository the file comes from ("" = an uploaded file).
+	RepoName string    `json:"repo_name,omitempty"`
+	Step     string    `json:"step"` // queued, download, bootloader, write, restart, done, failed
+	Error    string    `json:"error,omitempty"`
+	Log      []string  `json:"log"`
+	Started  time.Time `json:"started"`
+	Ended    time.Time `json:"ended,omitzero"`
 
 	asset *release.Firmware
+	repo  string // the repository's id: where the file is cached
 	data  []byte // an uploaded file
 	drive *Drive // flashing a module found in its bootloader
 	usb   string // the module's USB port, kept while it is in the bootloader
@@ -92,10 +125,12 @@ type Job struct {
 
 // Status is what the modules page shows.
 type Status struct {
-	Release string  `json:"release"` // the running version's release ("" = not loaded / dev build)
-	Files   []File  `json:"files"`   // its firmware files (for a module waiting in its bootloader)
-	Offers  []Offer `json:"offers"`
-	Jobs    []Job   `json:"jobs"`
+	Release string `json:"release"` // the running version's release ("" = not loaded / dev build)
+	// Files: the firmware files of every trusted repository, for a module waiting in its
+	// bootloader (kicker's own first).
+	Files  []File  `json:"files"`
+	Offers []Offer `json:"offers"`
+	Jobs   []Job   `json:"jobs"`
 	// Drives: modules waiting in their bootloader that no update is working on.
 	Drives []Drive `json:"drives"`
 	Busy   bool    `json:"busy"`
@@ -151,34 +186,72 @@ func (s *Service) publish() {
 	}
 }
 
-func (s *Service) manifest(ctx context.Context) *release.Manifest {
-	if s.o.Releases == nil {
+func (s *Service) sources(ctx context.Context) []Source {
+	if s.o.Sources == nil {
 		return nil
 	}
-	m, err := s.o.Releases.CurrentRelease(ctx)
+	list, err := s.o.Sources.FirmwareSources(ctx)
 	if err != nil {
-		s.o.Logger.Warn("the release's firmware list", "err", err)
+		s.o.Logger.Warn("firmware sources", "err", err)
 		return nil
 	}
-	return m
+	return list
+}
+
+// owner is the source that describes a module (F1: the first that claims its mf). Its firmware
+// is offered only while it is trusted.
+func owner(sources []Source, mf string) (Source, bool) {
+	if strings.HasPrefix(mf, "kicker/") { // the kicker project's modules: always its own repository
+		for _, src := range sources {
+			if src.Builtin && src.Manifest != nil {
+				return src, true
+			}
+		}
+		return Source{}, false
+	}
+	for _, src := range sources {
+		if src.Manifest == nil {
+			continue
+		}
+		if _, ok := src.Manifest.ModuleFor(mf); ok {
+			return src, true
+		}
+		for _, f := range src.Manifest.Firmware {
+			if f.MF == mf {
+				return src, true
+			}
+		}
+	}
+	return Source{}, false
 }
 
 // updatable: online, updated with UF2 files.
 func updatable(m modules.ModuleInfo) bool { return m.Online && m.Update == "uf2" }
 
-// Offers lists the modules with a newer firmware in the running version's release.
-func (s *Service) Offers(ctx context.Context) []Offer {
-	man := s.manifest(ctx)
-	if man == nil {
-		return []Offer{}
+// offer is the newer firmware for a module from its repository.
+func offer(sources []Source, m modules.ModuleInfo) (Source, release.Firmware, bool) {
+	if !updatable(m) {
+		return Source{}, release.Firmware{}, false
 	}
+	src, ok := owner(sources, m.Manifest)
+	if !ok || !src.Trusted {
+		return Source{}, release.Firmware{}, false
+	}
+	f, ok := src.Manifest.FirmwareFor(m.Manifest, m.Hardware)
+	if !ok || !release.Newer(f.FWVer, m.FWVersion) {
+		return Source{}, release.Firmware{}, false
+	}
+	return src, f, true
+}
+
+// Offers lists the modules with a newer firmware in their repository's release.
+func (s *Service) Offers(ctx context.Context) []Offer {
+	sources := s.sources(ctx)
 	out := []Offer{}
 	for _, m := range s.o.Host.Modules() {
-		if !updatable(m) {
-			continue
-		}
-		if f, ok := man.FirmwareFor(m.Manifest, m.Hardware); ok && release.Newer(f.FWVer, m.FWVersion) {
-			out = append(out, Offer{UID: m.UID, Name: m.Name, Current: m.FWVersion, Version: f.FWVer, File: f.Name})
+		if src, f, ok := offer(sources, m); ok {
+			out = append(out, Offer{UID: m.UID, Name: m.Name, Current: m.FWVersion, Version: f.FWVer, File: f.Name,
+				Repo: src.Repo, RepoName: src.RepoName})
 		}
 	}
 	return out
@@ -190,10 +263,18 @@ func (s *Service) Count(ctx context.Context) int { return len(s.Offers(ctx)) }
 // Status returns the offers, the jobs and the stray boot drives.
 func (s *Service) Status(ctx context.Context) Status {
 	st := Status{Offers: s.Offers(ctx), Files: []File{}, Jobs: []Job{}, Drives: []Drive{}, Busy: s.o.Busy()}
-	if m := s.manifest(ctx); m != nil {
-		st.Release = m.Version
-		for _, f := range m.Firmware {
-			st.Files = append(st.Files, File{Name: f.Name, MF: f.MF, HW: f.HW, Version: f.FWVer})
+	for _, src := range s.sources(ctx) {
+		if src.Manifest == nil {
+			continue
+		}
+		if src.Builtin {
+			st.Release = src.Manifest.Version
+		}
+		if !src.Trusted {
+			continue
+		}
+		for _, f := range src.Manifest.Firmware {
+			st.Files = append(st.Files, File{Name: f.Name, MF: f.MF, HW: f.HW, Version: f.FWVer, Repo: src.Repo, RepoName: src.RepoName})
 		}
 	}
 	s.mu.Lock()
@@ -233,20 +314,19 @@ func (s *Service) Update(ctx context.Context, uids []string) error {
 	if s.o.Busy() {
 		return ErrBusy
 	}
-	offers := map[string]Offer{}
-	for _, o := range s.Offers(ctx) {
-		offers[o.UID] = o
-	}
-	man := s.manifest(ctx)
+	sources := s.sources(ctx)
 	var jobs []*Job
 	for _, uid := range uids {
-		o, ok := offers[uid]
+		m, ok := s.module(uid)
 		if !ok {
 			return fmt.Errorf("%s: %w", uid, ErrNoOffer)
 		}
-		m, _ := s.module(uid)
-		f, _ := man.FirmwareFor(m.Manifest, m.Hardware)
-		jobs = append(jobs, &Job{UID: uid, Name: o.Name, From: o.Current, To: o.Version, File: f.Name, asset: &f})
+		src, f, ok := offer(sources, m)
+		if !ok {
+			return fmt.Errorf("%s: %w", uid, ErrNoOffer)
+		}
+		jobs = append(jobs, &Job{UID: uid, Name: m.Name, From: m.FWVersion, To: f.FWVer, File: f.Name, RepoName: src.RepoName,
+			asset: &f, repo: src.Repo})
 	}
 	return s.enqueue(jobs...)
 }
@@ -271,9 +351,9 @@ func (s *Service) Upload(ctx context.Context, uid, filename string, data []byte)
 	return s.enqueue(&Job{UID: uid, Name: m.Name, From: m.FWVersion, File: filepath.Base(filename), data: data})
 }
 
-// FlashDrive writes a file to a module found in its bootloader: a file of the release (by name)
-// or an uploaded one.
-func (s *Service) FlashDrive(ctx context.Context, name, file string, data []byte) error {
+// FlashDrive writes a file to a module found in its bootloader: a file of a trusted
+// repository's release (by repository id and file name) or an uploaded one.
+func (s *Service) FlashDrive(ctx context.Context, name, repo, file string, data []byte) error {
 	if s.o.Busy() {
 		return ErrBusy
 	}
@@ -294,13 +374,14 @@ func (s *Service) FlashDrive(ctx context.Context, name, file string, data []byte
 		}
 		j.data = data
 	} else {
-		man := s.manifest(ctx)
-		if man == nil {
-			return ErrNoOffer
-		}
-		for _, f := range man.Firmware {
-			if f.Name == file {
-				j.asset, j.To = &f, f.FWVer
+		for _, src := range s.sources(ctx) {
+			if src.Repo != repo || !src.Trusted || src.Manifest == nil {
+				continue
+			}
+			for _, f := range src.Manifest.Firmware {
+				if f.Name == file {
+					j.asset, j.To, j.repo, j.RepoName = &f, f.FWVer, src.Repo, src.RepoName
+				}
 			}
 		}
 		if j.asset == nil {
@@ -381,13 +462,21 @@ func (s *Service) file(ctx context.Context, j *Job) (UF2, error) {
 		return ParseUF2(j.data)
 	}
 	s.step(j, "download", "download "+j.asset.Name)
+	// kicker's own files in <data>/firmware, an added repository's in a folder of its own, so two
+	// repositories can't overwrite each other's files
 	dir := filepath.Join(s.o.DataDir, "firmware")
+	if j.repo != "" && j.repo != BuiltinRepo {
+		dir = filepath.Join(dir, filepath.Base(j.repo))
+	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return UF2{}, err
 	}
-	path := filepath.Join(dir, j.asset.Name)
+	path := filepath.Join(dir, filepath.Base(j.asset.Name))
 	if j.asset.CheckFile(path) != nil {
-		if err := s.o.Releases.Download(ctx, j.asset.Asset, path); err != nil {
+		if s.o.Download == nil {
+			return UF2{}, errors.New("downloads are not available")
+		}
+		if err := s.o.Download.Download(ctx, j.asset.Asset, path); err != nil {
 			return UF2{}, err
 		}
 	} else {

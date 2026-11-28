@@ -113,3 +113,11 @@ test('add a repository, accept a changed key, remove it', async ({ page }) => {
 	await expect(repo).toBeHidden();
 	await expect(page.locator('[data-repo="builtin"]')).toBeVisible();
 });
+
+test('modules show the repository that describes them', async ({ page }) => {
+	await login(page, admin);
+	await page.goto('/settings/modules');
+	// the simulator's modules are the kicker project's own
+	await expect(page.getByTestId('module-about').first()).toContainText('Kicker');
+	await expect(page.getByTestId('module-no-repo')).toHaveCount(0);
+});

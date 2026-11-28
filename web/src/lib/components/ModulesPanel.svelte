@@ -144,11 +144,20 @@
 				<p class="muted">{t('fw.drive_hint')}</p>
 				<div class="mt-3 flex flex-wrap items-center gap-2">
 					{#if fw.files.length}
-						<select class="input w-auto flex-1" bind:value={driveFile[d.name]}>
+						<select class="input w-auto flex-1" bind:value={driveFile[d.name]} data-testid="fw-drive-file">
 							<option value="">{t('fw.choose_file')}</option>
-							{#each fw.files as f (f.name)}<option value={f.name}>{f.mf} {f.version} · {f.hw}</option>{/each}
+							{#each [...new Set(fw.files.map((f) => f.repo))] as repo (repo)}
+								{@const files = fw.files.filter((f) => f.repo === repo)}
+								<optgroup label={files[0].repo_name}>
+									{#each files as f (f.name)}<option value={repo + '/' + f.name}>{f.mf} {f.version} · {f.hw}</option>{/each}
+								</optgroup>
+							{/each}
 						</select>
-						<button class="btn btn-sm" disabled={!driveFile[d.name] || fw.busy} onclick={() => fwAct(() => api.flashDrive(d.name, driveFile[d.name]))}>{t('fw.flash')}</button>
+						<button class="btn btn-sm" disabled={!driveFile[d.name] || fw.busy}
+							onclick={() => {
+								const [repo, ...file] = driveFile[d.name].split('/');
+								fwAct(() => api.flashDrive(d.name, repo, file.join('/')));
+							}}>{t('fw.flash')}</button>
 					{/if}
 					<button class="btn btn-sm" disabled={fw.busy} onclick={() => confirm(t('fw.upload_confirm_drive')) && pickUF2((f) => fwAct(() => api.uploadToDrive(d.name, f)))}>
 						<Upload class="size-4" aria-hidden="true" />{t('fw.upload')}
@@ -178,13 +187,25 @@
 						{#if m.virtual}<span class="chip bg-amber-100 text-amber-800">{t('modules.virtual')}</span>{/if}
 						{#if !m.online}<span class="chip">{t('modules.offline')}</span>{/if}
 					</div>
+					{#if m.about}
+						<p class="mt-1 text-sm" data-testid="module-about">
+							{#if m.about.name}<span class="font-medium">{m.about.name}</span> ·{/if}
+							<span class="muted">{m.about.repo_name}</span>
+							{#if m.about.docs}· <a class="underline underline-offset-2" href={m.about.docs} target="_blank" rel="noopener noreferrer">{t('repo.docs')}</a>{/if}
+						</p>
+						{#if m.about.description}<p class="muted text-sm">{m.about.description}</p>{/if}
+					{:else if m.manifest}
+						<p class="muted mt-1 text-sm" data-testid="module-no-repo">
+							{t('modules.no_repo')} <a class="underline underline-offset-2" href="/settings/repositories">{t('admin.repositories')}</a>
+						</p>
+					{/if}
 					<p class="muted mt-1 font-mono text-xs">
 						{m.uid} · {m.port || '—'} · {m.manifest} · {t('modules.firmware')} {m.firmware} {m.fw_version}
 					</p>
 					{#if offerFor(m.uid) && !active(jobFor(m.uid))}
 						{@const o = offerFor(m.uid)!}
 						<div class="mt-2 flex flex-wrap items-center gap-2" data-testid="fw-offer">
-							<span class="chip bg-sky-100 text-sky-800">{t('fw.available', { version: o.version })}</span>
+							<span class="chip bg-sky-100 text-sky-800">{o.repo === 'kicker' ? t('fw.available', { version: o.version }) : t('fw.available_from', { version: o.version, repo: o.repo_name })}</span>
 							<button class="btn btn-sm" disabled={fw?.busy} title={fw?.busy ? t('fw.busy') : ''}
 								onclick={() => fwAct(() => api.updateFirmware([m.uid]))} data-testid="fw-update">{t('fw.update')}</button>
 						</div>

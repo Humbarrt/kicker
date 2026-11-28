@@ -267,7 +267,7 @@ export const api = {
 		f.append('file', file);
 		return post<FirmwareStatus>(`/api/firmware/modules/${enc(uid)}/upload`, f);
 	},
-	flashDrive: (name: string, file: string) => post<FirmwareStatus>(`/api/firmware/drives/${enc(name)}/flash`, { file }),
+	flashDrive: (name: string, repo: string, file: string) => post<FirmwareStatus>(`/api/firmware/drives/${enc(name)}/flash`, { repo, file }),
 	uploadToDrive: (name: string, file: File) => {
 		const f = new FormData();
 		f.append('file', file);

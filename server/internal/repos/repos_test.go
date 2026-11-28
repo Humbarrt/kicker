@@ -242,6 +242,12 @@ func TestAddPreviewAndClaims(t *testing.T) {
 	if e, _, ok := snap.Module("kicker/goal-sensor"); !ok || !e.Builtin {
 		t.Error("builtin module")
 	}
+	if e, _, ok := snap.Module("kicker/display"); !ok || !e.Builtin {
+		t.Error("kicker/ modules belong to kicker's own repository even when its release doesn't list them")
+	}
+	if _, _, ok := snap.Module("nobody/thing"); ok {
+		t.Error("unclaimed module")
+	}
 	if c, e, ok := snap.Capability("acme.led/strip@1"); !ok || e.Name != "Acme modules" || c.Commands["color"] == nil {
 		t.Error("capability owner")
 	}
@@ -295,6 +301,11 @@ func TestRefuses(t *testing.T) {
 	f.h.publishRelease(urlFiles("a"), k, m)
 	if _, err := f.Preview(ctx, f.urlSource("a")); err == nil || !strings.Contains(err.Error(), "redefines the catalog capability goal_sensor@1") {
 		t.Errorf("catalog: %v", err)
+	}
+	// claims one of the kicker project's modules
+	f.h.publishRelease(urlFiles("a"), k, manifest("1.0.0", "kicker/goal-sensor"))
+	if _, err := f.Preview(ctx, f.urlSource("a")); err == nil || !strings.Contains(err.Error(), "belong to the kicker project") {
+		t.Errorf("kicker/ module: %v", err)
 	}
 	// a bad index
 	f.h.set("/r/b/kicker-repository.json", []byte(`{"format":1,"name":"B","author":"x","public_key":"nope"}`))
