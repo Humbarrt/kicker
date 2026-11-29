@@ -24,6 +24,7 @@ type ModuleHost interface {
 	Release(ctx context.Context, uid string) error
 	Identify(ctx context.Context, uid string, seconds int) error
 	SetConfig(ctx context.Context, uid, instance string, partial json.RawMessage) error
+	InstanceCommand(ctx context.Context, uid, instance, name string, data json.RawMessage) error
 	UnknownPorts() []transport.PortInfo
 	Probe(port string)
 }
@@ -87,6 +88,12 @@ func moduleError(c *gin.Context, err error) {
 		fail(c, http.StatusBadRequest, "invalid_roles", err.Error())
 	case errors.Is(err, modules.ErrInvalidConfig):
 		fail(c, http.StatusBadRequest, "invalid_config", err.Error())
+	case errors.Is(err, modules.ErrInvalidCommand):
+		fail(c, http.StatusBadRequest, "invalid_command", err.Error())
+	case errors.Is(err, modules.ErrNotThirdParty):
+		fail(c, http.StatusConflict, "not_third_party", err.Error())
+	case errors.Is(err, modules.ErrNotAdopted):
+		fail(c, http.StatusConflict, "not_adopted", err.Error())
 	default:
 		fail(c, http.StatusBadGateway, "module_error", err.Error())
 	}
@@ -144,6 +151,21 @@ func (o Options) moduleRoutes(api *gin.RouterGroup) {
 			return
 		}
 		o.audit(c, "module_config_changed", c.Param("uid")+"/"+c.Param("instance"), string(partial))
+		c.Status(http.StatusNoContent)
+	})
+	// A command of a third-party capability from its device panel (spec 11 §5): {"d": {...}}.
+	admin.POST("/:uid/commands/:instance/:name", func(c *gin.Context) {
+		var in struct {
+			D json.RawMessage `json:"d"`
+		}
+		if !bind(c, &in) {
+			return
+		}
+		if err := h.InstanceCommand(c.Request.Context(), c.Param("uid"), c.Param("instance"), c.Param("name"), in.D); err != nil {
+			moduleError(c, err)
+			return
+		}
+		o.audit(c, "module_command", c.Param("uid")+"/"+c.Param("instance"), c.Param("name")+" "+string(in.D))
 		c.Status(http.StatusNoContent)
 	})
 	admin.GET("/ports", func(c *gin.Context) {

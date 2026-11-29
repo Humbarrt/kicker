@@ -43,6 +43,9 @@ func (fakeHost) UnknownPorts() []transport.PortInfo {
 	return []transport.PortInfo{{Name: "/dev/ttyUSB0", VID: "1A86", PID: "7523"}}
 }
 func (fakeHost) Probe(string) {}
+func (fakeHost) InstanceCommand(context.Context, string, string, string, json.RawMessage) error {
+	return modules.ErrNotThirdParty
+}
 func (fakeHost) SetConfig(_ context.Context, _, _ string, p json.RawMessage) error {
 	if strings.Contains(string(p), "-1") {
 		return fmt.Errorf("%w: lockout_ms below minimum", modules.ErrInvalidConfig)

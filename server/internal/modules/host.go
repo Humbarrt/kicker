@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Humbarrt/kicker/server/internal/jsonschema"
 	"github.com/Humbarrt/kicker/server/internal/modules/session"
 	"github.com/Humbarrt/kicker/server/internal/modules/transport"
 	"github.com/Humbarrt/kicker/server/internal/modules/virtual"
@@ -26,7 +27,17 @@ var (
 	ErrNoTarget      = errors.New("no online module has this role")
 	ErrInvalidRoles  = errors.New("invalid roles")
 	ErrInvalidConfig = errors.New("invalid config")
+	// ErrInvalidCommand: the arguments don't fit the command's schema.
+	ErrInvalidCommand = errors.New("invalid command")
+	// ErrNotThirdParty: only third-party capabilities described by a repository take commands
+	// from the device panel (catalog ones are driven by the table).
+	ErrNotThirdParty = errors.New("only capabilities described by a repository take commands here")
+	// ErrNotAdopted: the module must be adopted first.
+	ErrNotAdopted = errors.New("module is not adopted")
 )
+
+// RecentEvents is how many events of a third-party instance are kept for its device panel.
+const RecentEvents = 10
 
 // PortSource lists and opens serial ports. SerialPorts() is the real one.
 type PortSource interface {
@@ -52,8 +63,10 @@ type Options struct {
 	Vendors          map[string]string // USB vendor ids probed automatically; default transport.KnownVendors
 	Session          session.Options   // timings; the host sets the hooks and OnEvent
 	OnEvent          func(Event)       // called without locks held; must not block for long
-	Logger           *slog.Logger
-	Now              func() time.Time
+	// Schema returns a third-party capability's schema from the repositories (spec 11 §5).
+	Schema func(key string) *jsonschema.Capability
+	Logger *slog.Logger
+	Now    func() time.Time
 }
 
 // Host manages all modules.
@@ -86,6 +99,7 @@ type moduleState struct {
 	status      map[string][2]string // instance → status, msg
 	console     console
 	sess        *session.Session
+	recent      map[string][]RecentEvent // third-party instance → last events, newest first
 }
 
 type connState struct {
@@ -239,6 +253,7 @@ func (h *Host) startConn(ctx context.Context, port string, rwc io.ReadWriteClose
 		return ok
 	}
 	opts.ConfigOnReady = func(a *protocol.Announce) []session.ConfigItem { return h.configFor(a.UID) }
+	opts.Schema = h.schema
 	c.sess = session.New(rwc, opts)
 
 	h.mu.Lock()
@@ -333,6 +348,7 @@ func (h *Host) onSessionEvent(c *connState, isVirtual bool, e session.Event) {
 		if fresh {
 			m.connectedAt = h.opts.Now()
 			m.status = map[string][2]string{}
+			m.recent = nil
 		}
 		m.port, m.virtual, m.online, m.sess = c.port, isVirtual, true, c.sess
 		m.announce, m.caps = ev.Announce, ev.Caps
@@ -370,7 +386,23 @@ func (h *Host) onSessionEvent(c *connState, isVirtual bool, e session.Event) {
 	case session.ModuleEvent:
 		h.mu.Lock()
 		capID, role, adopted := h.instanceInfo(c.uid, ev.Instance)
+		third := false
+		if m := h.modules[c.uid]; m != nil {
+			for _, ci := range m.caps {
+				if ci.Instance == ev.Instance && ci.ThirdParty {
+					third = true
+					if m.recent == nil {
+						m.recent = map[string][]RecentEvent{}
+					}
+					list := append([]RecentEvent{{Name: ev.Name, At: ev.At, Data: ev.Raw}}, m.recent[ev.Instance]...)
+					m.recent[ev.Instance] = list[:min(len(list), RecentEvents)]
+				}
+			}
+		}
 		h.mu.Unlock()
+		if third {
+			h.opts.OnEvent(ModulesChanged{}) // the device panel shows the event
+		}
 		h.opts.OnEvent(CapabilityEvent{
 			UID: c.uid, Instance: ev.Instance, Capability: capID, Role: role, Adopted: adopted,
 			Name: ev.Name, At: ev.At, Data: ev.Data, Raw: ev.Raw,
@@ -600,6 +632,7 @@ func (h *Host) SetConfig(ctx context.Context, uid, instance string, partial json
 		h.mu.Unlock()
 		return ErrUnknownModule
 	}
+	var third *jsonschema.Capability
 	if instance != "" {
 		for _, c := range m.caps {
 			if c.Instance == instance && c.Catalog != nil {
@@ -608,12 +641,21 @@ func (h *Host) SetConfig(ctx context.Context, uid, instance string, partial json
 					return fmt.Errorf("%w: %v", ErrInvalidConfig, err)
 				}
 			}
+			if c.Instance == instance && c.ThirdParty {
+				third = h.schema(c.Key())
+			}
 		}
 	}
 	merged, err := mergeJSON(ad.Config[instance], partial)
 	if err != nil {
 		h.mu.Unlock()
 		return fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if third != nil { // the whole config: a form changes only some fields
+		if _, err := third.ValidatePart("config", merged); err != nil {
+			h.mu.Unlock()
+			return fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+		}
 	}
 	ad = cloneAdoption(ad)
 	ad.Config[instance] = merged
@@ -775,6 +817,64 @@ func (h *Host) Command(ctx context.Context, capability, role, name string, data 
 	return errors.Join(errs...)
 }
 
+// InstanceCommand sends a command to one instance of a third-party capability described by a
+// repository (the device panel, spec 11 §5), after checking its arguments against the schema.
+func (h *Host) InstanceCommand(ctx context.Context, uid, instance, name string, data json.RawMessage) error {
+	h.mu.Lock()
+	m := h.modules[uid]
+	_, adopted := h.adoptions[uid]
+	var info *session.CapInfo
+	if m != nil {
+		for i := range m.caps {
+			if m.caps[i].Instance == instance {
+				info = &m.caps[i]
+			}
+		}
+	}
+	var sess *session.Session
+	if m != nil && m.online {
+		sess = m.sess
+	}
+	h.mu.Unlock()
+	switch {
+	case m == nil || info == nil:
+		return ErrUnknownModule
+	case !adopted:
+		return ErrNotAdopted
+	case !info.ThirdParty:
+		return ErrNotThirdParty
+	}
+	sch := h.schema(info.Key())
+	if sch == nil {
+		return ErrNotThirdParty
+	}
+	if _, err := sch.ValidatePart("command."+name, data); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidCommand, err)
+	}
+	if sess == nil {
+		return ErrOffline
+	}
+	var d any
+	if len(data) > 0 && string(data) != "null" {
+		d = data
+	}
+	res, err := sess.Cmd(ctx, instance, name, d)
+	if err != nil {
+		return err
+	}
+	if !res.OK {
+		return fmt.Errorf("module refused the command: %s %s", res.Code, res.Msg)
+	}
+	return nil
+}
+
+func (h *Host) schema(key string) *jsonschema.Capability {
+	if h.opts.Schema == nil {
+		return nil
+	}
+	return h.opts.Schema(key)
+}
+
 func (h *Host) session(uid string) (*session.Session, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -827,8 +927,13 @@ func (h *Host) Modules() []ModuleInfo {
 		}
 		for _, c := range m.caps {
 			view := CapView{
-				Instance: c.Instance, Capability: fmt.Sprintf("%s@%d", c.ID, c.Version),
+				Instance: c.Instance, Capability: c.Key(),
 				Supported: c.Supported, CanWake: c.CanWake, Roles: RolesFor(c.Catalog),
+				ThirdParty: c.ThirdParty,
+			}
+			if c.ThirdParty {
+				view.Described = h.schema(c.Key()) != nil
+				view.Recent = append([]RecentEvent{}, m.recent[c.Instance]...)
 			}
 			if adopted {
 				view.Role = ad.Roles[c.Instance]

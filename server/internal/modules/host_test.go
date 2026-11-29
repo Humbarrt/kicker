@@ -8,9 +8,11 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/Humbarrt/kicker/server/internal/jsonschema"
 	"github.com/Humbarrt/kicker/server/internal/modules/session"
 	"github.com/Humbarrt/kicker/server/internal/modules/transport"
 	"github.com/Humbarrt/kicker/server/internal/modules/virtual"
@@ -508,4 +510,110 @@ func TestSleepWake(t *testing.T) {
 	}
 	h.host.SetAsleep(false)
 	eventually(t, "awake", func() bool { return !a.Asleep() && !b.Asleep() })
+}
+
+// Third-party capabilities (spec 11 §5): checked against their repository's schema once one
+// describes them, recent events kept, config and commands checked before they reach the module.
+func TestThirdPartyCapability(t *testing.T) {
+	var described atomic.Bool
+	schema, err := jsonschema.CompileCapability("example.kicker/led_strip@1", []byte(virtual.LEDStripSchema))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := startHost(t, nil, func(o *Options) {
+		o.Schema = func(key string) *jsonschema.Capability {
+			if key == "example.kicker/led_strip@1" && described.Load() {
+				return schema
+			}
+			return nil
+		}
+	})
+	ctx := context.Background()
+	h.ports.plug("/dev/ttyACM0", "2E8A", func() *virtual.Module { return virtual.LEDStripModule("L1") })
+	h.ports.plug("/dev/ttyACM1", "2E8A", goalSensor("G1"))
+	h.online(t, "L1")
+	h.online(t, "G1")
+	vm := h.ports.module("/dev/ttyACM0")
+	strip := func() CapView { m, _ := h.module("L1"); return m.Caps[0] }
+	if c := strip(); !c.ThirdParty || c.Described || c.Supported || len(c.Roles) != 0 {
+		t.Fatalf("not described yet: %+v", c)
+	}
+	consoleErr := func(text string) bool {
+		for _, l := range h.host.Console("L1") {
+			if strings.Contains(l.Line.Err, text) {
+				return true
+			}
+		}
+		return false
+	}
+
+	// without a schema anything goes through (as before)
+	_ = vm.Emit("strip", "changed", map[string]any{})
+	eventually(t, "unchecked event", func() bool { return len(strip().Recent) == 1 })
+
+	// described: events are checked
+	described.Store(true)
+	if c := strip(); !c.Described {
+		t.Fatal("described")
+	}
+	_ = vm.Emit("strip", "changed", map[string]any{})
+	_ = vm.Emit("strip", "boom", nil)
+	_ = vm.Emit("strip", "changed", map[string]any{"col": "#ff0000"})
+	eventually(t, "valid event kept", func() bool { r := strip().Recent; return len(r) == 2 && string(r[0].Data) == `{"col":"#ff0000"}` })
+	if !consoleErr("schema: missing field col") || !consoleErr("unknown_event") {
+		t.Errorf("console: %+v", h.host.Console("L1"))
+	}
+
+	// commands: only adopted, checked, then sent
+	if err := h.host.InstanceCommand(ctx, "L1", "strip", "color", json.RawMessage(`{"col":"#00ff00"}`)); !errors.Is(err, ErrNotAdopted) {
+		t.Errorf("not adopted: %v", err)
+	}
+	if err := h.host.Adopt(ctx, "L1", "LEDs", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.host.InstanceCommand(ctx, "L1", "strip", "color", json.RawMessage(`{}`)); !errors.Is(err, ErrInvalidCommand) {
+		t.Errorf("bad args: %v", err)
+	}
+	if err := h.host.InstanceCommand(ctx, "L1", "strip", "blink", nil); !errors.Is(err, ErrInvalidCommand) {
+		t.Errorf("unknown command: %v", err)
+	}
+	if err := h.host.InstanceCommand(ctx, "L1", "strip", "color", json.RawMessage(`{"col":"red"}`)); err == nil || !strings.Contains(err.Error(), "bad_args") {
+		t.Errorf("nack: %v", err)
+	}
+	if err := h.host.InstanceCommand(ctx, "L1", "strip", "color", json.RawMessage(`{"col":"#00ff00","fade_ms":200}`)); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "status and event", func() bool {
+		c := strip()
+		return c.StatusMsg == "color #00ff00" && len(c.Recent) > 0 && string(c.Recent[0].Data) == `{"col":"#00ff00"}`
+	})
+	if err := h.host.InstanceCommand(ctx, "L1", "strip", "off", nil); err != nil {
+		t.Errorf("command without data: %v", err)
+	}
+	if err := h.host.Adopt(ctx, "G1", "", bothGoals); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.host.InstanceCommand(ctx, "G1", "a", "identify", nil); !errors.Is(err, ErrNotThirdParty) {
+		t.Errorf("catalog capability: %v", err)
+	}
+
+	// config: the merged config is checked
+	if err := h.host.SetConfig(ctx, "L1", "strip", json.RawMessage(`{"brightness":150}`)); !errors.Is(err, ErrInvalidConfig) {
+		t.Errorf("out of range: %v", err)
+	}
+	if err := h.host.SetConfig(ctx, "L1", "strip", json.RawMessage(`{"glow":1}`)); !errors.Is(err, ErrInvalidConfig) {
+		t.Errorf("unknown field: %v", err)
+	}
+	if err := h.host.SetConfig(ctx, "L1", "strip", json.RawMessage(`{"brightness":40,"effect":"pulse"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if cfg := vm.Config("strip"); string(cfg["brightness"]) != "40" || string(cfg["effect"]) != `"pulse"` {
+		t.Errorf("module config: %v", cfg)
+	}
+
+	// at most RecentEvents are kept
+	for i := 0; i < RecentEvents+3; i++ {
+		_ = vm.Emit("strip", "overheat", nil)
+	}
+	eventually(t, "capped", func() bool { r := strip().Recent; return len(r) == RecentEvents && r[0].Name == "overheat" })
 }

@@ -368,6 +368,29 @@ export type CapView = {
 	status: string;
 	status_msg: string;
 	config?: Record<string, unknown>;
+	/** A vendor.name/thing capability (spec 01 §10); described: a repository has its schema. */
+	third_party: boolean;
+	described: boolean;
+	recent?: { name: string; at: string; data?: unknown }[];
+};
+
+/** A capability's schema from its repository (GET /api/capabilities). */
+export type JSONSchema = {
+	type?: string | string[];
+	title?: string;
+	description?: string;
+	properties?: Record<string, JSONSchema>;
+	required?: string[];
+	enum?: unknown[];
+	minimum?: number;
+	maximum?: number;
+	items?: JSONSchema;
+};
+export type CapabilitySchema = {
+	key: string;
+	repo: string;
+	repo_name: string;
+	schema: { title?: string; description?: string; $defs?: Record<string, JSONSchema> };
 };
 
 export type ModuleInfo = {

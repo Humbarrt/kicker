@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Humbarrt/kicker/server/internal/jsonschema"
 	"github.com/Humbarrt/kicker/server/internal/protocol"
 )
 
@@ -41,6 +42,10 @@ type Options struct {
 	AcceptAnnounce func(*protocol.Announce) *protocol.Error // non-nil = reject (err sent, Run returns ErrRejected)
 	AdoptedFor     func(*protocol.Announce) bool            // overrides Adopted
 	ConfigOnReady  func(*protocol.Announce) []ConfigItem    // full config sent after every ready (spec 01 §4)
+	// Schema returns the schema of a third-party capability (by key, e.g. acme.led/strip@1) from
+	// the module repositories, nil if none describes it (spec 11 §5). Looked up for every
+	// announce and event, so a repository added later applies without a reconnect.
+	Schema func(key string) *jsonschema.Capability
 }
 
 // ConfigItem is one (partial) config message for an instance ("" = whole module).
@@ -117,7 +122,13 @@ type CapInfo struct {
 	Params    any                  // decoded params, nil if none or unknown capability
 	Catalog   *protocol.Capability // nil for third-party / unsupported versions
 	Supported bool
+	// ThirdParty: a vendor.name/thing capability (spec 01 §10); checked against its repository's
+	// schema when one describes it, never used in games.
+	ThirdParty bool
 }
+
+// Key is the capability key, e.g. goal_sensor@1.
+func (c CapInfo) Key() string { return fmt.Sprintf("%s@%d", c.ID, c.Version) }
 
 // ModuleEvent is a valid, deduplicated `evt`.
 type ModuleEvent struct {
@@ -434,6 +445,20 @@ func (s *Session) handleAnnounce(a *protocol.Announce) {
 				}
 			}
 		}
+		if info.Catalog == nil {
+			if _, _, third, err := jsonschema.ParseKey(info.Key()); err == nil && third {
+				info.ThirdParty = true
+				if sch := s.schema(info.Key()); sch != nil {
+					warnings, err := sch.ValidatePart("params", c.P)
+					if err != nil {
+						s.opts.OnEvent(LogLine{Level: "e", Message: fmt.Sprintf("%s (%s): invalid params: %v", c.I, info.Key(), err)})
+					}
+					for _, w := range warnings {
+						s.opts.OnEvent(LogLine{Level: "w", Message: fmt.Sprintf("%s params: %s", c.I, w)})
+					}
+				}
+			}
+		}
 		s.caps[c.I] = info
 		infos = append(infos, info)
 	}
@@ -451,6 +476,14 @@ func (s *Session) handleAnnounce(a *protocol.Announce) {
 		s.opts.OnEvent(Online{Online: true})
 	}
 	s.sendReady()
+}
+
+// schema looks up a third-party capability's schema (nil = none, or no hook).
+func (s *Session) schema(key string) *jsonschema.Capability {
+	if s.opts.Schema == nil {
+		return nil
+	}
+	return s.opts.Schema(key)
 }
 
 // sendReady sends `ready` with the current adoption state, followed by the full config.
@@ -560,6 +593,21 @@ func (s *Session) handleEvt(e *protocol.Evt, cl ConsoleLine) {
 			return
 		}
 		data = d
+	} else if sch := s.schema(info.Key()); info.ThirdParty && sch != nil {
+		// a third-party event, checked against its repository's schema
+		warnings, err := sch.ValidatePart("event."+e.E, e.D)
+		cl.Warnings = append(cl.Warnings, warnings...)
+		if err != nil {
+			code := protocol.ErrSchema
+			if _, known := sch.Events[e.E]; !known {
+				code = protocol.ErrUnknownEvent
+			}
+			perr := &protocol.Error{Code: code, Msg: err.Error(), Ref: &n}
+			s.sendErr(perr)
+			cl.Err = perr.Error()
+			s.opts.OnEvent(cl)
+			return
+		}
 	}
 	s.opts.OnEvent(cl)
 	s.opts.OnEvent(ModuleEvent{

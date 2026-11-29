@@ -11,6 +11,7 @@
 	import { i18n, t, tErr, type Key } from '#lib/i18n.svelte.ts';
 	import ModuleConsole from '#lib/components/ModuleConsole.svelte';
 	import CapSettings from '#lib/components/CapSettings.svelte';
+	import DevicePanel from '#lib/components/DevicePanel.svelte';
 
 	let mods = $state<ModuleInfo[]>([]);
 	let ports = $state<PortView[]>([]);
@@ -26,6 +27,9 @@
 	let fwError = $state('');
 	let logs = $state<Record<string, boolean>>({});
 	let driveFile = $state<Record<string, string>>({});
+	// device panels of third-party capabilities: open until closed
+	let panels = $state<Record<string, boolean>>({});
+	const panelOpen = (uid: string, instance: string) => panels[uid + '/' + instance] ?? true;
 	async function loadFirmware() {
 		try {
 			fw = await api.firmware();
@@ -243,6 +247,11 @@
 												<option value="">{t('modules.no_role')}</option>
 												{#each c.roles as r (r)}<option value={r}>{r}</option>{/each}
 											</select>
+										{:else if c.third_party && c.described}
+											<button class="btn btn-sm" onclick={() => (panels[m.uid + '/' + c.instance] = !panelOpen(m.uid, c.instance))}
+												data-testid="device-toggle">{t('modules.device')}</button>
+										{:else if c.third_party}
+											<span class="muted" data-testid="not-described">{t('modules.not_described')}</span>
 										{:else}
 											<span class="muted">{c.supported ? '—' : t('modules.unsupported')}</span>
 										{/if}
@@ -259,6 +268,11 @@
 						</tbody>
 					</table>
 				</div>
+
+				<!-- device panels below the table, full width (phones) -->
+				{#each (m.caps ?? []).filter((c) => c.third_party && c.described && panelOpen(m.uid, c.instance)) as c (c.instance)}
+					<DevicePanel uid={m.uid} cap={c} adopted={m.adopted} online={m.online} onsaved={load} />
+				{/each}
 
 				<div class="mt-4 flex flex-wrap items-end gap-3">
 					<label class="min-w-48 flex-1">

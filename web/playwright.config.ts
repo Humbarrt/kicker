@@ -23,7 +23,7 @@ export default defineConfig({
 		launchOptions: process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME, args: ['--no-sandbox'] } : {}
 	},
 	webServer: {
-		command: `sh -c 'd=$(mktemp -d) && exec "${bin}" serve --sim --no-serial --data "$d" --addr 127.0.0.1:${port}'`,
+		command: `sh -c 'd=$(mktemp -d) && exec "${bin}" serve --sim --sim-third-party --no-serial --data "$d" --addr 127.0.0.1:${port}'`,
 		url: `http://127.0.0.1:${port}/api/info`,
 		reuseExistingServer: false,
 		stdout: 'ignore',

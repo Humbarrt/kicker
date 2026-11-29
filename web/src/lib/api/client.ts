@@ -48,7 +48,8 @@ import type {
 	RestoreView,
 	PlayerTournamentResult,
 	Repo,
-	RepoPreview
+	RepoPreview,
+	CapabilitySchema
 } from './types.ts';
 
 export type * from './types.ts';
@@ -278,6 +279,9 @@ export const api = {
 		post<void>(`/api/modules/${enc(uid)}/adopt`, { name, roles }),
 	release: (uid: string) => post<void>(`/api/modules/${enc(uid)}/release`),
 	identify: (uid: string) => post<void>(`/api/modules/${enc(uid)}/identify`),
+	instanceCommand: (uid: string, instance: string, name: string, d: Record<string, unknown> | null) =>
+		post<void>(`/api/modules/${enc(uid)}/commands/${enc(instance)}/${enc(name)}`, { d }),
+	capabilitySchema: (key: string) => get<CapabilitySchema>(`/api/capabilities?key=${encodeURIComponent(key)}`),
 	setConfig: (uid: string, instance: string, partial: Record<string, unknown>) =>
 		patch<void>(`/api/modules/${enc(uid)}/config/${enc(instance)}`, partial),
 	ports: () => get<PortView[]>('/api/modules/ports'),

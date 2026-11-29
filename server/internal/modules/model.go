@@ -57,6 +57,18 @@ type CapView struct {
 	StatusMsg  string   `json:"status_msg"`
 	// Config is the behaviour config the server sends (spec 01 §4); empty = module defaults.
 	Config json.RawMessage `json:"config,omitempty"`
+	// ThirdParty: a vendor.name/thing capability (spec 01 §10). Described: a repository has its
+	// schema, so it is checked and gets a device panel (spec 11 §5). Recent: its last events.
+	ThirdParty bool          `json:"third_party"`
+	Described  bool          `json:"described"`
+	Recent     []RecentEvent `json:"recent,omitempty"`
+}
+
+// RecentEvent is an event of a third-party instance, for its device panel.
+type RecentEvent struct {
+	Name string          `json:"name"`
+	At   time.Time       `json:"at"`
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 // --- events -------------------------------------------------------------------------------

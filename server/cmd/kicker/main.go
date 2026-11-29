@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -31,6 +32,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/coins"
 	"github.com/Humbarrt/kicker/server/internal/engine"
 	"github.com/Humbarrt/kicker/server/internal/firmware"
+	"github.com/Humbarrt/kicker/server/internal/jsonschema"
 	"github.com/Humbarrt/kicker/server/internal/modules"
 	"github.com/Humbarrt/kicker/server/internal/modules/virtual"
 	"github.com/Humbarrt/kicker/server/internal/onboarding"
@@ -108,6 +110,7 @@ func serve(args []string) error {
 	tlsNames := fs.String("tls-names", "", "extra DNS names for the HTTPS certificate, comma-separated")
 	dataDir := fs.String("data", "./data", "data folder (database, pictures, keys)")
 	sim := fs.Bool("sim", false, "add virtual modules (simulator); real serial modules still work")
+	simThirdParty := fs.Bool("sim-third-party", false, "with --sim: also a simulated third-party LED strip (example/led-strip)")
 	noSerial := fs.Bool("no-serial", false, "don't scan serial ports for modules")
 	dev := fs.Bool("dev", false, "development mode (verbose logs, gin debug)")
 	usbRoot := fs.String("usb-root", "/media/kicker", "where USB drives are mounted (backup targets)")
@@ -277,8 +280,26 @@ func serve(args []string) error {
 	if *sim {
 		home, away := virtual.NewCoinAcceptor("sim-coins-home", 2), virtual.NewCoinAcceptor("sim-coins-away", 2)
 		hostOpts.Virtual = []*virtual.Module{virtual.GoalSensorModule("sim-goal-sensor"), home.Module, away.Module}
+		if *simThirdParty { // a module with a capability of its own (spec 11 §5)
+			hostOpts.Virtual = append(hostOpts.Virtual, virtual.LEDStripModule("sim-led-strip"))
+		}
 		hostOpts.AutoAdoptVirtual = true
 		simulator = simpkg.New(hostOpts.Virtual, home, away)
+	}
+	// third-party capabilities are checked against their repository's schema (spec 11 §5); the
+	// repositories service is made below
+	var repoPtr atomic.Pointer[repos.Service]
+	hostOpts.Schema = func(key string) *jsonschema.Capability {
+		r := repoPtr.Load()
+		if r == nil {
+			return nil
+		}
+		snap, err := r.Snapshot(context.Background())
+		if err != nil {
+			return nil
+		}
+		c, _, _ := snap.Capability(key)
+		return c
 	}
 	host, err = modules.New(hostOpts)
 	if err != nil {
@@ -341,6 +362,7 @@ func serve(args []string) error {
 		Ready:    ob.Done,
 		OnChange: func() { events.Publish(firmware.Topic, nil) }, // the offers and the badge
 	})
+	repoPtr.Store(repositories)
 	go repositories.Run(ctx)
 	// firmware from every repository: kicker's own first, then the added ones (spec 11 §5)
 	firmwareSources := firmware.SourcesFunc(func(ctx context.Context) ([]firmware.Source, error) {

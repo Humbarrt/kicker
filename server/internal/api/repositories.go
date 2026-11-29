@@ -54,6 +54,21 @@ func (o Options) repoRoutes(api *gin.RouterGroup) {
 		}
 		c.JSON(http.StatusOK, gin.H{"repositories": list})
 	})
+	// The schema of a capability (?key=acme.led/strip@1), for the device panel's forms.
+	api.GET("/capabilities", RequireAdmin, func(c *gin.Context) {
+		snap, err := o.Repos.Snapshot(c.Request.Context())
+		if err != nil {
+			fail(c, http.StatusInternalServerError, "internal", err.Error())
+			return
+		}
+		_, e, ok := snap.Capability(c.Query("key"))
+		if !ok || e.Manifest == nil {
+			fail(c, http.StatusNotFound, "not_found", "no repository describes "+c.Query("key"))
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"key": c.Query("key"), "repo": e.ID, "repo_name": e.Name,
+			"schema": e.Manifest.Capabilities[c.Query("key")]})
+	})
 	g.POST("/preview", func(c *gin.Context) {
 		var req repoSourceRequest
 		if !bind(c, &req) {

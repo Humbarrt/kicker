@@ -92,6 +92,7 @@ Our own releases carry them too, generated in CI.
   - validates params, events, command arguments and config like the catalog's (spec 01 §6), with the same console messages
   - shows a **device panel** on the module card: the instance's status, its last events (with their data), a **config form** generated from the config schema (saved on the server and sent like catalog config), and a button per command with a form for its arguments
   - doesn't give them roles and doesn't use them in games (no plugins, §1).
+  The schema is looked up for every announce and event, so a repository added later applies without reconnecting the module. The panel keeps the last 10 events per instance. Config and commands need an adopted module; config is checked as a whole (the stored config merged with the change), commands before they are sent. The panel sends commands only to third-party capabilities a repository describes – catalog capabilities are driven by the table. `kicker serve --sim --sim-third-party` adds a simulated LED strip (`example/led-strip`, `example.kicker/led_strip@1`) to try it.
   Without a schema, as now: unsupported, events only in the console.
 
 ## 6. Generic firmware (E1)
@@ -126,7 +127,7 @@ One prebuilt firmware per board: `kicker/generic`, from our repository. The wiri
 - `POST /api/repositories/preview` `{source}` – reads `kicker-repository.json` and the newest release, verifies the signature with the key it found: everything the confirmation shows. Adds nothing.
 - `POST /api/repositories` `{source, fingerprint}` – adds it (pins the key). `fingerprint` is the key the admin confirmed in the preview: if the repository's key changed in between, nothing is added (`key_mismatch`); `DELETE /api/repositories/:id`; `POST /api/repositories/:id/refresh`; `POST /api/repositories/:id/accept-key`.
 - `GET /api/modules/:uid/wiring`, `PUT /api/modules/:uid/wiring` `{c}`, `POST /api/modules/:uid/wiring/restore`.
-- Device panel: `PUT /api/modules/:uid/instances/:i/config`, `POST /api/modules/:uid/instances/:i/commands/:name` `{d}`.
+- Device panel: config through the existing `PATCH /api/modules/:uid/config/:instance` (checked against the schema), `POST /api/modules/:uid/commands/:instance/:name` `{d}` (audit `module_command`), `GET /api/capabilities?key=…` (the schema and its repository, for the forms). `/api/modules` gives each instance `third_party`, `described` and `recent`.
 - SSE topic `repositories` (admins).
 
 ## 8. Milestone tasks (proposed order)
