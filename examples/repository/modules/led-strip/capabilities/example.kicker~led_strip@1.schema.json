@@ -1,0 +1,77 @@
+{
+  "title": "example.kicker/led_strip@1",
+  "description": "An LED strip along the table's edge.",
+  "$defs": {
+    "params": {
+      "type": "object",
+      "properties": {
+        "leds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "number of LEDs"
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "brightness": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "title": "Brightness",
+          "description": "in percent"
+        },
+        "effect": {
+          "enum": [
+            "solid",
+            "pulse",
+            "rainbow"
+          ],
+          "title": "Goal effect"
+        },
+        "mirror": {
+          "type": "boolean",
+          "title": "Mirror the sides"
+        }
+      }
+    },
+    "event.changed": {
+      "type": "object",
+      "required": [
+        "col"
+      ],
+      "properties": {
+        "col": {
+          "type": "string"
+        }
+      }
+    },
+    "event.overheat": {
+      "description": "no data"
+    },
+    "command.color": {
+      "type": "object",
+      "required": [
+        "col"
+      ],
+      "properties": {
+        "col": {
+          "type": "string",
+          "title": "Color",
+          "description": "#rrggbb"
+        },
+        "fade_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000,
+          "title": "Fade (ms)"
+        }
+      }
+    },
+    "command.off": {
+      "description": "no data"
+    }
+  }
+}

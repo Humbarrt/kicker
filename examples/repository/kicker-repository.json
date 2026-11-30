@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "name": "Example kicker modules",
+  "author": "Example Ltd",
+  "description": "An RGB LED strip for kicker tables – the example of docs/repositories.md",
+  "homepage": "https://github.com/example/kicker-modules",
+  "public_key": "RWQ... your public key: the second line of the .pub file from `kicker release keygen`"
+}

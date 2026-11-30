@@ -2,7 +2,11 @@ package virtual
 
 import (
 	"context"
+	"encoding/json"
 	"net"
+	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -90,5 +94,24 @@ func TestNoWiring(t *testing.T) {
 	<-ready
 	if _, err := sess.Wiring(ctx); err == nil {
 		t.Fatal("a fixed firmware has no wiring")
+	}
+}
+
+// The simulator's LED strip and the example repository's (examples/repository, docs/repositories.md)
+// describe the same capability: their schemas must not drift apart.
+func TestLEDStripSchemaMatchesExample(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "examples", "repository", "modules", "led-strip", "capabilities", "example.kicker~led_strip@1.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a, b any
+	if err := json.Unmarshal(raw, &a); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(LEDStripSchema), &b); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a, b) {
+		t.Error("examples/repository/…/example.kicker~led_strip@1.schema.json differs from virtual.LEDStripSchema")
 	}
 }

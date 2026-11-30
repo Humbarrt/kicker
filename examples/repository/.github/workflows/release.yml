@@ -1,0 +1,53 @@
+# Release workflow of a kicker module repository (docs/repositories.md): on a tag vX.Y.Z it builds
+# every module for every board, writes release.json with `kicker release manifest`, signs it with
+# the repository's key and publishes a GitHub release. The kicker reads it from
+# https://github.com/OWNER/REPO/releases/latest/download/release.json.
+#
+# Secrets: RELEASE_KEY (the whole .key file from `kicker release keygen`), RELEASE_KEY_PASSWORD.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+env:
+  KICKER_VERSION: v0.7.0 # the kicker tools to use (any version with M8 / spec 11)
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: PlatformIO
+        run: pip install platformio
+      - name: build every module
+        run: |
+          for m in modules/*/; do
+            pio run -d "$m"   # all [env:…] of the module
+          done
+      - name: kicker tools
+        run: |
+          curl -fsSL -o kicker "https://github.com/Humbarrt/kicker/releases/download/$KICKER_VERSION/kicker-linux-amd64"
+          chmod +x kicker
+      - name: release.json
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+          KICKER_RELEASE_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          ./kicker release manifest --version "$GITHUB_REF_NAME" --out dist --firmware modules \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          key=$(mktemp)
+          printf '%s\n' "$RELEASE_KEY" > "$key"
+          ./kicker release sign --key "$key" --dir dist
+          rm -f "$key"
+          ./kicker release verify --pub kicker-release.pub --dir dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

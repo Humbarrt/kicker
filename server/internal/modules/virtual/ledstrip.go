@@ -37,7 +37,10 @@ const LEDStripSchema = `{
 // it reports the color as its status and as a `changed` event; `off` turns it off.
 func LEDStripModule(uid string) *Module {
 	m := &Module{
-		UID: uid, Manifest: LEDStripManifest, FWName: "example-led-strip", FWVersion: "1.0.0", Hardware: "virtual",
+		UID: uid, Manifest: LEDStripManifest, FWName: "example-led-strip", FWVersion: "1.0.0",
+		// the board and update method of examples/repository's rp2040-zero build: its releases
+		// offer the simulated strip firmware updates (spec 11 §8)
+		Hardware: GenericBoard, Update: "uf2",
 		Caps: []Cap{{Instance: "strip", ID: LEDStripCapability, Version: 1, Params: map[string]int{"leds": 60}}},
 	}
 	m.OnCommand = func(instance, name string, data json.RawMessage) *protocol.Nack {

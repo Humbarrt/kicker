@@ -151,6 +151,7 @@ One prebuilt firmware per board: `kicker/generic`, from our repository. The wiri
 6. Generic firmware: the library's component registry and wiring store, the `wiring` messages, `firmware/modules/generic` for every board, `boards.json`; session and `kicker monitor` support; the virtual generic module.
 7. Wiring editor and remembered wiring.
 8. `docs/repositories.md` with an example repository; end-to-end: a test repository (GitHub-style and address, served locally) – add, firmware offer and update of a virtual module, a tampered release, a key change; wiring a virtual generic module; the generic firmware on the bench rig.
+   *As built:* the guide is `docs/repositories.md`, the example `examples/repository` (the simulated LED strip is its module); the end-to-end test `server/e2e/repositories_test.go` runs the real binary against the example published GitHub-style and a second repository by address. A refresh that finds a bad release answers 200 with the repository's `error` set (the failure is kept with it). The simulated strip reports the RP2040-Zero board and `uf2` updates, so the example's releases offer it firmware. The generic firmware ran on a Pico W (spec 04); the bench-rig light gate is the owner's open hardware test.
 
 ## 9. Decisions (owner, 2026-11-27)
 - **G.** `kicker-repository.json` stays minimal and unsigned (name, author, key); everything that matters comes from the signed `release.json`. Approved.
