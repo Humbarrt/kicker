@@ -102,7 +102,7 @@ Every team plays every other team once (twice: setting). Rounds by the circle me
 
 ### 7.4 Results
 - A tournament game ends like any game (spec 02 §8); the tournament reads the winner and updates the pairing. Draws can't happen (golden goal).
-- **Edited games** (spec 02 §11): while the tournament runs or is paused, an edit of a tournament game updates its pairing. If that changes who won a pairing whose follow-up pairings were already played, the tournament **doesn't rewrite history**: those pairings are **conflicts**, shown with a warning, and `tournaments.manage` can rebuild them (§11). A finished tournament is frozen (§3, §11).
+- **Edited games** (spec 02 §11): while the tournament runs or is paused, an edit of a tournament game updates its pairing. An edit never puts a pairing on the table – nobody is there for it: a pairing the edit makes undecided again (e.g. a tie on the way, one goal at a time) waits among the ready pairings. If that changes who won a pairing whose follow-up pairings were already played, the tournament **doesn't rewrite history**: those pairings are **conflicts**, shown with a warning, and `tournaments.manage` can rebuild them (§11). A finished tournament is frozen (§3, §11).
 - **No results without the table** (owner, 2026-11-25): every pairing is played on the table, started by check-in or "Play"; goals added by hand during that game work as in any game. The table stands on its own.
 
 ## 8. The table during a tournament

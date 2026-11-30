@@ -44,7 +44,7 @@ func newTourneyFixture(t *testing.T) *tourneyFixture {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var svc *tournaments.Service
 	tbl := table.New(table.Options{Store: st, Bus: b, Config: engine.DefaultConfig(), Logger: log,
-		OnGameFinished: func(id int64) { svc.GameFinished(id) },
+		OnGameFinished: func(id int64, edited bool) { svc.GameFinished(id, edited) },
 		OnCheckIn:      func(c engine.CheckIn) { svc.CheckIn(c) },
 		OnPhase:        func(from, to engine.Phase) { svc.Phase(from, to) }})
 	svc = tournaments.New(tournaments.Options{Store: st, Table: tbl, Bus: b, Logger: log})

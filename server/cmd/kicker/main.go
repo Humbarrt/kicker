@@ -222,9 +222,9 @@ func serve(args []string) error {
 		Store:  st,
 		Bus:    events,
 		Config: engine.DefaultConfig(), // the saved table settings (table_settings) override it
-		OnGameFinished: func(id int64) {
+		OnGameFinished: func(id int64, edited bool) {
 			go projector.GameFinished(ctx, id)
-			tourneys.GameFinished(id)
+			tourneys.GameFinished(id, edited)
 		},
 		OnCheckIn: func(c engine.CheckIn) { tourneys.CheckIn(c) },
 		OnPhase:   func(from, to engine.Phase) { tourneys.Phase(from, to) },

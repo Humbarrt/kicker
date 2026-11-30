@@ -119,7 +119,7 @@ func (t *Table) EditGame(ctx context.Context, id int64, ed engine.Edit) (*engine
 	}
 	t.log.Info("game edited", "game", id, "edit", ed.Kind, "seq", e.Seq, "author", ed.Author)
 	if t.opts.OnGameFinished != nil {
-		t.opts.OnGameFinished(id) // the result may have changed: ratings from this game on
+		t.opts.OnGameFinished(id, true) // the result may have changed: ratings from this game on
 	}
 	return edited, nil
 }

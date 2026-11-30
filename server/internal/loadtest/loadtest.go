@@ -210,9 +210,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	rep.Results = append(rep.Results, result("start-up: every stats view computed", []time.Duration{time.Since(t0)}, 0))
 	var tsvc *tournaments.Service
 	tbl := table.New(table.Options{Store: st, Bus: b, Config: engine.DefaultConfig(), Logger: log,
-		OnGameFinished: func(id int64) {
+		OnGameFinished: func(id int64, edited bool) {
 			go proj.GameFinished(runCtx, id)
-			tsvc.GameFinished(id)
+			tsvc.GameFinished(id, edited)
 		},
 		OnCheckIn: func(c engine.CheckIn) { tsvc.CheckIn(c) },
 		OnPhase:   func(from, to engine.Phase) { tsvc.Phase(from, to) }})

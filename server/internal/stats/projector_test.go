@@ -31,7 +31,7 @@ func TestProjectorWithTable(t *testing.T) {
 
 	var tbl *table.Table
 	tbl = table.New(table.Options{Store: st, Config: engine.DefaultConfig(),
-		OnGameFinished: func(id int64) { go p.GameFinished(ctx, id) }})
+		OnGameFinished: func(id int64, _ bool) { go p.GameFinished(ctx, id) }})
 	go func() { _ = tbl.Run(ctx) }()
 	<-tbl.Ready()
 

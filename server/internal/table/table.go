@@ -30,8 +30,9 @@ type Options struct {
 	Config engine.Config
 	// OnEffect runs module commands (dispenser, displays, …). Nil = effects are dropped.
 	OnEffect func(engine.Effect)
-	// OnGameFinished is called after a finished game is saved (ratings, stats). It must not block.
-	OnGameFinished func(gameID int64)
+	// OnGameFinished is called after a finished game is saved (ratings, stats), and after a
+	// stored game was edited (edited = true: nobody is at the table for it). It must not block.
+	OnGameFinished func(gameID int64, edited bool)
 	// OnCheckIn is called for each tournament player who inserted their coin (spec 09 §8), and
 	// OnPhase when the table's phase changes (the tournament pauses when the table goes to sleep).
 	// Both run on the table's goroutine: they must not block or call back into the table.
@@ -426,7 +427,7 @@ func (t *Table) persist(ctx context.Context, next *engine.State, writes []engine
 			if w.Game.Status == engine.StatusFinished && hasEvent(w.Events, engine.EvFinished) {
 				t.log.Info("game finished", "game", w.Game.ID, "home", w.Game.Home, "away", w.Game.Away, "winner", w.Game.Winner)
 				if t.opts.OnGameFinished != nil {
-					t.opts.OnGameFinished(w.Game.ID)
+					t.opts.OnGameFinished(w.Game.ID, false)
 				}
 			}
 		}

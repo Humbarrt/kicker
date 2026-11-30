@@ -39,7 +39,7 @@ func newRig(t *testing.T) *rig {
 	cfg.FinishedHold = 300 * time.Millisecond
 	r := &rig{t: t, ctx: ctx, st: st, players: map[string]int64{}}
 	r.tbl = table.New(table.Options{Store: st, Config: cfg, Logger: log,
-		OnGameFinished: func(id int64) { r.svc.GameFinished(id) },
+		OnGameFinished: func(id int64, edited bool) { r.svc.GameFinished(id, edited) },
 		OnCheckIn:      func(c engine.CheckIn) { r.svc.CheckIn(c) },
 		OnPhase:        func(from, to engine.Phase) { r.svc.Phase(from, to) }})
 	r.svc = New(Options{Store: st, Table: r.tbl, Logger: log})
@@ -68,6 +68,34 @@ func (r *rig) tournament(stage string, names ...string) int64 {
 		r.t.Fatal(err)
 	}
 	return id
+}
+
+// flush waits until the service has handled everything queued so far (the table's hooks queue
+// their work before they return).
+func (r *rig) flush() {
+	r.t.Helper()
+	ch := make(chan struct{})
+	r.svc.queue(func(context.Context) { close(ch) })
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		r.t.Fatal("the service is stuck")
+	}
+}
+
+// done waits until a pairing is played: done in the database (the table stored its last game)
+// and off the table in the service, which hears of the game through its own queue – calling the
+// service before that can still find the pairing staged (ErrOnTable).
+func (r *rig) done(id int64, key string) {
+	r.t.Helper()
+	r.eventually(key+" done", func() bool {
+		if r.state(id).Pairing(key).State != tournament.Done {
+			return false
+		}
+		r.svc.mu.Lock()
+		defer r.svc.mu.Unlock()
+		return r.svc.staged != key
+	})
 }
 
 func (r *rig) eventually(what string, ok func() bool) {
@@ -156,7 +184,7 @@ func TestKnockoutOnTheTable(t *testing.T) {
 		t.Errorf("game 1: %+v", g)
 	}
 	r.win(engine.Home, 2)
-	r.eventually("Mia advances", func() bool { return r.state(id).Pairing("s1-W-1-1").State == tournament.Done })
+	r.done(id, "s1-W-1-1") // Mia advances
 
 	// Out of order: 2–3 is the other semi-final; "Play" starts it without check-ins.
 	if err := r.svc.Play(r.ctx, id, "s1-W-1-2"); err != nil {

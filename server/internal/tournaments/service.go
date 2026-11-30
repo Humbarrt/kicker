@@ -182,19 +182,20 @@ func (s *Service) Phase(from, to engine.Phase) {
 	})
 }
 
-// GameFinished is called for every finished (or edited) game: a tournament game moves its
-// pairing on – the next game of a best-of, or the tournament to its next pairings or its end.
-func (s *Service) GameFinished(gameID int64) {
+// GameFinished is called for every finished game and every edited one (edited): a tournament
+// game moves its pairing on – the next game of a best-of, or the tournament to its next pairings
+// or its end.
+func (s *Service) GameFinished(gameID int64, edited bool) {
 	s.queue(func(ctx context.Context) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if err := s.gameFinished(ctx, gameID); err != nil {
+		if err := s.gameFinished(ctx, gameID, edited); err != nil {
 			s.log.Error("tournament game", "game", gameID, "err", err)
 		}
 	})
 }
 
-func (s *Service) gameFinished(ctx context.Context, gameID int64) error {
+func (s *Service) gameFinished(ctx context.Context, gameID int64, edited bool) error {
 	g, _, err := s.opts.Store.Game(ctx, gameID)
 	if err != nil || g.PairingID == nil {
 		return err
@@ -213,6 +214,15 @@ func (s *Service) gameFinished(ctx context.Context, gameID int64) error {
 	if err != nil {
 		return err
 	}
+	if st.Finished {
+		return s.finish(ctx, tid, st)
+	}
+	if edited {
+		// An old game changed: nobody is at the table for it, so its pairing is never staged
+		// again by this (an edit can make it undecided, e.g. through a tie on the way). What is
+		// on the table stays there; checked-in players can still get a pairing the edit made ready.
+		return s.stageNext(ctx, "")
+	}
 	p := st.Pairing(key)
 	if key == s.staged {
 		s.staged = ""
@@ -220,9 +230,6 @@ func (s *Service) gameFinished(ctx context.Context, gameID int64) error {
 	if p != nil && p.State == tournament.Ready && g.State == "finished" && g.ID == s.lastGameOf(ctx, *g.PairingID) {
 		// Best of n: the next game of the same pairing, the players are still there.
 		return s.stage(ctx, tid, st, p)
-	}
-	if st.Finished {
-		return s.finish(ctx, tid, st)
 	}
 	s.last = key
 	return s.stageNext(ctx, "")

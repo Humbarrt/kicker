@@ -104,7 +104,7 @@ func TestReplaceAndDropOut(t *testing.T) {
 		t.Errorf("dropout on the table: %v", err)
 	}
 	r.win(engine.Home, 2)
-	r.eventually("semi-final 1", func() bool { return r.state(id).Pairing("s1-W-1-1").State == tournament.Done })
+	r.done(id, "s1-W-1-1") // semi-final 1
 
 	// Team 2 (Eva) drops out: Ann reaches the final without playing.
 	if err := r.svc.DropOut(r.ctx, id, 2, nil); err != nil {
@@ -137,7 +137,7 @@ func TestConflictAndRebuild(t *testing.T) {
 		}
 		g := r.playing(home, away).ID
 		r.win(winner, 2)
-		r.eventually(key, func() bool { return r.state(id).Pairing(key).State == tournament.Done })
+		r.done(id, key)
 		return g
 	}
 	semi := play("s1-W-1-1", "Mia", "Ben", engine.Home)
@@ -172,4 +172,39 @@ func TestConflictAndRebuild(t *testing.T) {
 	if g, _, _ := r.st.Game(r.ctx, semi+2); g.PairingID != nil {
 		t.Errorf("the old final is still linked")
 	}
+}
+
+// Editing an old tournament game never puts its pairing back on the table, even when the edit
+// makes it undecided on the way (a tie, one goal at a time); the pairing waits to be played.
+func TestEditDoesNotStage(t *testing.T) {
+	r := newRig(t)
+	id := r.tournament(`{"format":"knockout","rules":{"win_score":2,"win_by":1}}`, "Mia", "Tom", "Ann", "Ben")
+	if err := r.svc.Start(r.ctx, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.svc.Play(r.ctx, id, "s1-W-1-1"); err != nil {
+		t.Fatal(err)
+	}
+	g := r.playing("Mia", "Ben").ID
+	r.win(engine.Home, 2)
+	r.done(id, "s1-W-1-1")
+
+	for range 2 { // 2:0 → 2:2, no winner
+		r.edit(g, engine.Edit{Kind: engine.EditAddGoal, Side: engine.Away})
+	}
+	r.flush()
+	if p := r.state(id).Pairing("s1-W-1-1"); p.State != tournament.Ready {
+		t.Fatalf("after the tie: %s", p.State)
+	}
+	r.svc.mu.Lock()
+	staged := r.svc.staged
+	r.svc.mu.Unlock()
+	if v := r.tbl.View(); staged != "" || v.Phase == string(engine.PhasePregame) || v.Phase == string(engine.PhasePlaying) {
+		t.Fatalf("an edit staged %q, table %s", staged, v.Phase)
+	}
+	// it is played again like any ready pairing
+	if err := r.svc.Play(r.ctx, id, "s1-W-1-1"); err != nil {
+		t.Fatal(err)
+	}
+	r.playing("Mia", "Ben")
 }

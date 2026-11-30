@@ -66,7 +66,7 @@ func TestEditReplayConverges(t *testing.T) {
 	}
 	go proj.Run(ctx)
 	tbl := table.New(table.Options{Store: st, Config: engine.DefaultConfig(), Logger: log,
-		OnGameFinished: func(id int64) { go proj.GameFinished(ctx, id) }})
+		OnGameFinished: func(id int64, _ bool) { go proj.GameFinished(ctx, id) }})
 	go func() { _ = tbl.Run(ctx) }()
 	<-tbl.Ready()
 
