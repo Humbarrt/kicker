@@ -18,6 +18,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/modules"
 	"github.com/Humbarrt/kicker/server/internal/modules/session"
 	"github.com/Humbarrt/kicker/server/internal/modules/transport"
+	"github.com/Humbarrt/kicker/server/internal/protocol"
 	"github.com/Humbarrt/kicker/server/internal/store"
 	"github.com/Humbarrt/kicker/server/internal/webui"
 )
@@ -45,6 +46,12 @@ func (fakeHost) UnknownPorts() []transport.PortInfo {
 func (fakeHost) Probe(string) {}
 func (fakeHost) InstanceCommand(context.Context, string, string, string, json.RawMessage) error {
 	return modules.ErrNotThirdParty
+}
+func (fakeHost) Wiring(context.Context, string) (protocol.WiringData, error) {
+	return protocol.WiringData{}, modules.ErrNotWireable
+}
+func (fakeHost) SetWiring(context.Context, string, protocol.WiringData) error {
+	return modules.ErrNotWireable
 }
 func (fakeHost) SetConfig(_ context.Context, _, _ string, p json.RawMessage) error {
 	if strings.Contains(string(p), "-1") {

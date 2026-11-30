@@ -49,7 +49,9 @@ import type {
 	PlayerTournamentResult,
 	Repo,
 	RepoPreview,
-	CapabilitySchema
+	CapabilitySchema,
+	WiringEntry,
+	WiringView
 } from './types.ts';
 
 export type * from './types.ts';
@@ -281,6 +283,9 @@ export const api = {
 	identify: (uid: string) => post<void>(`/api/modules/${enc(uid)}/identify`),
 	instanceCommand: (uid: string, instance: string, name: string, d: Record<string, unknown> | null) =>
 		post<void>(`/api/modules/${enc(uid)}/commands/${enc(instance)}/${enc(name)}`, { d }),
+	moduleWiring: (uid: string) => get<WiringView>(`/api/modules/${enc(uid)}/wiring`),
+	setWiring: (uid: string, c: WiringEntry[]) => put<void>(`/api/modules/${enc(uid)}/wiring`, { c }),
+	restoreWiring: (uid: string) => post<void>(`/api/modules/${enc(uid)}/wiring/restore`),
 	capabilitySchema: (key: string) => get<CapabilitySchema>(`/api/capabilities?key=${encodeURIComponent(key)}`),
 	setConfig: (uid: string, instance: string, partial: Record<string, unknown>) =>
 		patch<void>(`/api/modules/${enc(uid)}/config/${enc(instance)}`, partial),

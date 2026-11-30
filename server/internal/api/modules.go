@@ -12,6 +12,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/modules"
 	"github.com/Humbarrt/kicker/server/internal/modules/transport"
 	"github.com/Humbarrt/kicker/server/internal/modules/virtual"
+	"github.com/Humbarrt/kicker/server/internal/protocol"
 	"github.com/Humbarrt/kicker/server/internal/repos"
 	"github.com/Humbarrt/kicker/server/internal/sim"
 )
@@ -25,6 +26,8 @@ type ModuleHost interface {
 	Identify(ctx context.Context, uid string, seconds int) error
 	SetConfig(ctx context.Context, uid, instance string, partial json.RawMessage) error
 	InstanceCommand(ctx context.Context, uid, instance, name string, data json.RawMessage) error
+	Wiring(ctx context.Context, uid string) (protocol.WiringData, error)
+	SetWiring(ctx context.Context, uid string, w protocol.WiringData) error
 	UnknownPorts() []transport.PortInfo
 	Probe(port string)
 }
@@ -104,6 +107,7 @@ func (o Options) moduleRoutes(api *gin.RouterGroup) {
 	h := o.Modules
 	admin := api.Group("/modules", RequireAdmin)
 	admin.GET("", func(c *gin.Context) { c.JSON(http.StatusOK, o.moduleViews(c.Request.Context(), h.Modules())) })
+	o.wiringRoutes(admin)
 	admin.GET("/:uid/console", func(c *gin.Context) {
 		lines := h.Console(c.Param("uid"))
 		out := make([]ConsoleLine, 0, len(lines))

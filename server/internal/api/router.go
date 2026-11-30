@@ -5,6 +5,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/backup"
 	"github.com/Humbarrt/kicker/server/internal/firmware"
 	"github.com/Humbarrt/kicker/server/internal/repos"
+	"github.com/Humbarrt/kicker/server/internal/wiring"
 	"net/http"
 	"os"
 	"strings"
@@ -68,7 +69,9 @@ type Options struct {
 	Firmware *firmware.Service
 	// Repos keeps the module repositories (spec 11); nil = no repository routes.
 	Repos *repos.Service
-	Bus   *bus.Bus // nil = no SSE stream
+	// Wirings remembers each generic module's wiring (spec 11 §6); nil = no remembering.
+	Wirings *wiring.Memory
+	Bus     *bus.Bus // nil = no SSE stream
 	// Done ends long-lived responses (SSE) when the server shuts down.
 	Done      <-chan struct{}
 	Heartbeat time.Duration // SSE keep-alive comment interval; default 15 s

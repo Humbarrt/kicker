@@ -37,6 +37,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/modules/virtual"
 	"github.com/Humbarrt/kicker/server/internal/onboarding"
 	"github.com/Humbarrt/kicker/server/internal/players"
+	"github.com/Humbarrt/kicker/server/internal/protocol"
 	"github.com/Humbarrt/kicker/server/internal/repos"
 	simpkg "github.com/Humbarrt/kicker/server/internal/sim"
 	"github.com/Humbarrt/kicker/server/internal/stats"
@@ -46,6 +47,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/tournaments"
 	"github.com/Humbarrt/kicker/server/internal/update"
 	"github.com/Humbarrt/kicker/server/internal/version"
+	"github.com/Humbarrt/kicker/server/internal/wiring"
 )
 
 func main() {
@@ -292,6 +294,13 @@ func serve(args []string) error {
 	}
 	// third-party capabilities are checked against their repository's schema (spec 11 §5); the
 	// repositories service is made below
+	// each generic module's wiring, remembered for "restore" (spec 11 §6)
+	wirings := wiring.NewMemory(st, nil)
+	hostOpts.OnWiring = func(uid string, w protocol.WiringData) {
+		if err := wirings.Remember(context.Background(), uid, w); err != nil {
+			slog.Warn("remembering the wiring", "uid", uid, "err", err)
+		}
+	}
 	var repoPtr atomic.Pointer[repos.Service]
 	hostOpts.Schema = func(key string) *jsonschema.Capability {
 		r := repoPtr.Load()
@@ -399,6 +408,7 @@ func serve(args []string) error {
 		Updates:  updater,
 		Firmware: firmwareSvc,
 		Repos:    repositories,
+		Wirings:  wirings,
 		Restart:  func() { requestRestart("") },
 		Sim:      *sim, ServerID: serverID, Name: name, DataDir: *dataDir, CA: caOpt, Auth: authSvc, Onboarding: ob,
 		Modules: host, Simulator: simulator, Table: tbl, Players: playerSvc, Coins: coinSvc, Ratings: st, History: st, Stats: stats.Reader{St: st, Cache: statsCache}, Presets: st, Tournaments: tourneys, Bus: events, Done: ctx.Done(),

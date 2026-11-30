@@ -13,6 +13,8 @@
 	import { api, ApiError, type CapView, type CapabilitySchema, type JSONSchema } from '#lib/api/client.ts';
 	import { i18n, t, tErr } from '#lib/i18n.svelte.ts';
 	import { ago } from '#lib/format.ts';
+	import { collect, initial, type FormValues } from '#lib/schemaform.ts';
+	import SchemaField from '#lib/components/SchemaField.svelte';
 
 	let { uid, cap, adopted, online, onsaved }: { uid: string; cap: CapView; adopted: boolean; online: boolean; onsaved: () => void } = $props();
 
@@ -33,61 +35,9 @@
 			.map((k) => ({ name: k.slice('command.'.length), schema: defs[k].properties ? defs[k] : null }))
 	);
 
-	// --- the forms ---------------------------------------------------------------------------
-	type Kind = 'enum' | 'boolean' | 'integer' | 'number' | 'string' | 'json';
-	function kind(p: JSONSchema): Kind {
-		if (p.enum) return 'enum';
-		const types = ([] as string[]).concat(p.type ?? []).filter((x) => x !== 'null');
-		if (types.length === 1 && ['boolean', 'integer', 'number', 'string'].includes(types[0])) return types[0] as Kind;
-		return 'json';
-	}
-	const show = (v: unknown) => (v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v));
-
-	/** Form values as strings (booleans as booleans), from a stored object. */
-	function initial(s: JSONSchema, from: Record<string, unknown> | undefined): Record<string, string | boolean> {
-		const out: Record<string, string | boolean> = {};
-		for (const [name, p] of Object.entries(s.properties ?? {})) {
-			const v = from?.[name];
-			out[name] = kind(p) === 'boolean' ? v === true : kind(p) === 'enum' && v !== undefined ? JSON.stringify(v) : show(v);
-		}
-		return out;
-	}
-
-	/** The object to send: empty fields are left out; the server checks the rest. */
-	function collect(s: JSONSchema, values: Record<string, string | boolean>): Record<string, unknown> {
-		const out: Record<string, unknown> = {};
-		for (const [name, p] of Object.entries(s.properties ?? {})) {
-			const v = values[name];
-			if (typeof v === 'boolean') {
-				out[name] = v;
-				continue;
-			}
-			if (v === '' || v === undefined) continue;
-			switch (kind(p)) {
-				case 'integer':
-				case 'number':
-					out[name] = Number(v);
-					break;
-				case 'enum':
-					out[name] = JSON.parse(v);
-					break;
-				case 'json':
-					try {
-						out[name] = JSON.parse(v);
-					} catch {
-						out[name] = v; // the server says what is wrong
-					}
-					break;
-				default:
-					out[name] = v;
-			}
-		}
-		return out;
-	}
-
 	const message = (e: unknown) => (e instanceof ApiError && ['invalid_config', 'invalid_command', 'module_error'].includes(e.code) ? e.message : tErr(e));
 
-	let cfgValues = $state<Record<string, string | boolean>>({});
+	let cfgValues = $state<FormValues>({});
 	let cfgError = $state('');
 	let cfgSaved = $state(false);
 	$effect(() => {
@@ -108,7 +58,7 @@
 		}
 	}
 
-	let cmdValues = $state<Record<string, Record<string, string | boolean>>>({});
+	let cmdValues = $state<Record<string, FormValues>>({});
 	let cmdResult = $state<Record<string, { ok: boolean; text: string }>>({});
 	$effect(() => {
 		for (const c of commands) if (c.schema && !cmdValues[c.name]) cmdValues[c.name] = initial(c.schema, undefined);
@@ -131,30 +81,6 @@
 	});
 </script>
 
-{#snippet field(name: string, p: JSONSchema, values: Record<string, string | boolean>, required: boolean)}
-	{@const k = kind(p)}
-	{#if k === 'boolean'}
-		<label class="flex items-center gap-2 self-end pb-2 text-sm">
-			<input type="checkbox" class="size-4" bind:checked={values[name] as boolean} data-field={name} />
-			<span>{p.title ?? name}</span>
-		</label>
-	{:else}
-		<label class="block">
-			<span class="label">{p.title ?? name}{required ? ' *' : ''}</span>
-			{#if k === 'enum'}
-				<select class="input" bind:value={values[name]} data-field={name}>
-					{#if !required}<option value="">—</option>{/if}
-					{#each p.enum ?? [] as v (JSON.stringify(v))}<option value={JSON.stringify(v)}>{show(v)}</option>{/each}
-				</select>
-			{:else if k === 'integer' || k === 'number'}
-				<input class="input" type="number" step={k === 'integer' ? 1 : 'any'} min={p.minimum} max={p.maximum} bind:value={values[name]} data-field={name} />
-			{:else}
-				<input class="input {k === 'json' ? 'font-mono' : ''}" bind:value={values[name]} placeholder={k === 'json' ? 'JSON' : ''} data-field={name} />
-			{/if}
-			{#if p.description}<span class="mt-1 block text-xs text-stone-500">{p.description}</span>{/if}
-		</label>
-	{/if}
-{/snippet}
 
 <div class="mt-3 space-y-4 rounded-xl bg-stone-50 p-4" data-testid="device-panel">
 	{#if loadError}
@@ -170,7 +96,7 @@
 			<form class="space-y-3" onsubmit={saveConfig} data-testid="device-config">
 				<h4 class="text-xs font-semibold tracking-wide text-stone-500 uppercase">{t('device.settings')}</h4>
 				<div class="grid gap-3 sm:grid-cols-3">
-					{#each Object.entries(config.properties ?? {}) as [name, p] (name)}{@render field(name, p, cfgValues, config.required?.includes(name) ?? false)}{/each}
+					{#each Object.entries(config.properties ?? {}) as [name, p] (name)}<SchemaField {name} schema={p} bind:values={cfgValues} required={config.required?.includes(name) ?? false} />{/each}
 				</div>
 				<div class="flex items-center gap-2">
 					<button class="btn btn-sm" disabled={!adopted} data-testid="device-config-save">{t('modules.apply')}</button>
@@ -187,7 +113,7 @@
 					<div class="flex flex-wrap items-end gap-3 rounded-lg border border-stone-200 bg-white p-3" data-testid="device-command" data-command={c.name}>
 						{#if c.schema && cmdValues[c.name]}
 							{#each Object.entries(c.schema.properties ?? {}) as [name, p] (name)}
-								<div class="min-w-40 flex-1">{@render field(name, p, cmdValues[c.name], c.schema.required?.includes(name) ?? false)}</div>
+								<div class="min-w-40 flex-1"><SchemaField {name} schema={p} bind:values={cmdValues[c.name]} required={c.schema.required?.includes(name) ?? false} /></div>
 							{/each}
 						{/if}
 						<button class="btn btn-sm" disabled={!adopted || !online} onclick={() => send(c.name, c.schema)} data-testid="device-send">

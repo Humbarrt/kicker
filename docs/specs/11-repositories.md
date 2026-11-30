@@ -129,12 +129,16 @@ One prebuilt firmware per board: `kicker/generic`, from our repository. The wiri
   - A stored wiring that no longer fits (e.g. a component an older firmware had) makes no capabilities; the module logs why once the server listens, and still reports it, so it can be fixed in the editor.
   - Asking again with the same `id` gets the same answer without storing again (spec 01 §7). The module reboots only after a stored wiring.
   - `kicker serve --sim --sim-generic` adds a virtual generic module (`sim-generic`, board RP2040-Zero, not wired).
+- **As built (task 7):**
+  - The remembered wiring is kept in the setting `module_wirings` (by `uid`, with the date it was set). The host reads a generic module's wiring whenever it connects and after every successful change; an **empty wiring is never remembered**, so a module flashed from scratch doesn't overwrite the copy it needs, and the date only changes when the wiring does.
+  - Wiring needs no adoption: a new module can be wired first, its instances then get their roles.
+  - The editor offers only the pins of the right kind, greys out pins in use ("used by home"), checks instance names while typing, and shows "Restore the wiring from …" when the remembered wiring differs from the module's.
 
 ## 7. API (admins)
 - `GET /api/repositories` – the list with status (name, author, key fingerprint, version of the release in use, last refresh, error, key changed, conflicts, modules).
 - `POST /api/repositories/preview` `{source}` – reads `kicker-repository.json` and the newest release, verifies the signature with the key it found: everything the confirmation shows. Adds nothing.
 - `POST /api/repositories` `{source, fingerprint}` – adds it (pins the key). `fingerprint` is the key the admin confirmed in the preview: if the repository's key changed in between, nothing is added (`key_mismatch`); `DELETE /api/repositories/:id`; `POST /api/repositories/:id/refresh`; `POST /api/repositories/:id/accept-key`.
-- `GET /api/modules/:uid/wiring`, `PUT /api/modules/:uid/wiring` `{c}`, `POST /api/modules/:uid/wiring/restore`.
+- `GET /api/modules/:uid/wiring` – the module's wiring (asked live), the remembered one (`{c, at}`), the components and the board's pins (from the release of the module's repository; for `kicker/generic` the tables built in when the release lacks them). `PUT /api/modules/:uid/wiring` `{c}` – checked by the server first (`wiring.Check`, the firmware's rules), then sent; refusals answer with the nack code (`bad_pin`, …) and its message. `POST /api/modules/:uid/wiring/restore`. Audit `module_wiring` / `module_wiring_restored` with the wiring in one line. `/api/modules` gives `wireable` per module.
 - Device panel: config through the existing `PATCH /api/modules/:uid/config/:instance` (checked against the schema), `POST /api/modules/:uid/commands/:instance/:name` `{d}` (audit `module_command`), `GET /api/capabilities?key=…` (the schema and its repository, for the forms). `/api/modules` gives each instance `third_party`, `described` and `recent`.
 - SSE topic `repositories` (admins).
 

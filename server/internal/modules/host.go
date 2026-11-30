@@ -34,7 +34,19 @@ var (
 	ErrNotThirdParty = errors.New("only capabilities described by a repository take commands here")
 	// ErrNotAdopted: the module must be adopted first.
 	ErrNotAdopted = errors.New("module is not adopted")
+	// ErrNotWireable: the module has a fixed wiring (it didn't announce wr:1).
+	ErrNotWireable = errors.New("this module's wiring is fixed in its firmware")
 )
+
+// WiringRefused is a wiring the module answered with nack (spec 11 §6).
+type WiringRefused struct {
+	Code protocol.NackCode
+	Msg  string
+}
+
+func (e *WiringRefused) Error() string {
+	return "the module refused the wiring: " + string(e.Code) + " " + e.Msg
+}
 
 // RecentEvents is how many events of a third-party instance are kept for its device panel.
 const RecentEvents = 10
@@ -65,8 +77,11 @@ type Options struct {
 	OnEvent          func(Event)       // called without locks held; must not block for long
 	// Schema returns a third-party capability's schema from the repositories (spec 11 §5).
 	Schema func(key string) *jsonschema.Capability
-	Logger *slog.Logger
-	Now    func() time.Time
+	// OnWiring is called with a generic module's wiring whenever the host learns it: read after
+	// the module connects, or set successfully (spec 11 §6, "remembered wiring").
+	OnWiring func(uid string, w protocol.WiringData)
+	Logger   *slog.Logger
+	Now      func() time.Time
 }
 
 // Host manages all modules.
@@ -362,6 +377,9 @@ func (h *Host) onSessionEvent(c *connState, isVirtual bool, e session.Event) {
 		h.mu.Unlock()
 		if fresh {
 			h.log.Info("module connected", "uid", uid, "port", c.port, "manifest", ev.Announce.MF, "adopted", adopted)
+			if ev.Announce.Wr == 1 && h.opts.OnWiring != nil {
+				go h.readWiring(uid, c.sess) // not from here: the session is busy delivering this event
+			}
 		}
 		h.opts.OnEvent(ModulesChanged{})
 		if isVirtual && h.opts.AutoAdoptVirtual && !adopted {
@@ -868,6 +886,62 @@ func (h *Host) InstanceCommand(ctx context.Context, uid, instance, name string, 
 	return nil
 }
 
+// readWiring asks a generic module that just connected for its wiring, to remember it.
+func (h *Host) readWiring(uid string, sess *session.Session) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	w, err := sess.Wiring(ctx)
+	if err != nil {
+		h.log.Warn("reading the wiring", "uid", uid, "err", err)
+		return
+	}
+	h.opts.OnWiring(uid, w)
+}
+
+// Wiring reads a generic module's wiring (spec 11 §6).
+func (h *Host) Wiring(ctx context.Context, uid string) (protocol.WiringData, error) {
+	sess, err := h.wireable(uid)
+	if err != nil {
+		return protocol.WiringData{}, err
+	}
+	return sess.Wiring(ctx)
+}
+
+// SetWiring sends a generic module a new wiring. On success the module has stored it and
+// restarts with the new capabilities; a refusal is a *WiringRefused.
+func (h *Host) SetWiring(ctx context.Context, uid string, w protocol.WiringData) error {
+	sess, err := h.wireable(uid)
+	if err != nil {
+		return err
+	}
+	res, err := sess.SetWiring(ctx, w)
+	if err != nil {
+		return err
+	}
+	if !res.OK {
+		return &WiringRefused{Code: res.Code, Msg: res.Msg}
+	}
+	if h.opts.OnWiring != nil {
+		h.opts.OnWiring(uid, w)
+	}
+	return nil
+}
+
+func (h *Host) wireable(uid string) (*session.Session, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	m := h.modules[uid]
+	switch {
+	case m == nil:
+		return nil, ErrUnknownModule
+	case m.announce == nil || m.announce.Wr != 1:
+		return nil, ErrNotWireable
+	case !m.online || m.sess == nil:
+		return nil, ErrOffline
+	}
+	return m.sess, nil
+}
+
 func (h *Host) schema(key string) *jsonschema.Capability {
 	if h.opts.Schema == nil {
 		return nil
@@ -918,6 +992,7 @@ func (h *Host) Modules() []ModuleInfo {
 		}
 		if a := m.announce; a != nil {
 			info.Manifest, info.Firmware, info.FWVersion, info.Hardware, info.Update = a.MF, a.FW.Name, a.FW.Ver, a.HW, a.Upd
+			info.Wireable = a.Wr == 1
 		}
 		if !m.virtual {
 			info.USBPath = transport.USBPath(m.port)

@@ -42,7 +42,9 @@ type ModuleInfo struct {
 	Update      string    `json:"update"`   // how the firmware is updated: uf2, esptool, none
 	USBPath     string    `json:"usb_path"` // the USB port it is plugged into, e.g. 1-1.2 (Linux)
 	ConnectedAt time.Time `json:"connected_at"`
-	Caps        []CapView `json:"caps"`
+	// Wireable: the module takes its wiring from the server (generic firmware, spec 11 §6).
+	Wireable bool      `json:"wireable"`
+	Caps     []CapView `json:"caps"`
 }
 
 // CapView is one capability instance of a module.

@@ -12,6 +12,8 @@
 	import ModuleConsole from '#lib/components/ModuleConsole.svelte';
 	import CapSettings from '#lib/components/CapSettings.svelte';
 	import DevicePanel from '#lib/components/DevicePanel.svelte';
+	import WiringEditor from '#lib/components/WiringEditor.svelte';
+	import Cable from '@lucide/svelte/icons/cable';
 
 	let mods = $state<ModuleInfo[]>([]);
 	let ports = $state<PortView[]>([]);
@@ -30,6 +32,8 @@
 	// device panels of third-party capabilities: open until closed
 	let panels = $state<Record<string, boolean>>({});
 	const panelOpen = (uid: string, instance: string) => panels[uid + '/' + instance] ?? true;
+	// the wiring editor of a generic module (spec 11 §6)
+	let wiringFor = $state<ModuleInfo | null>(null);
 	async function loadFirmware() {
 		try {
 			fw = await api.firmware();
@@ -218,6 +222,9 @@
 				<div class="flex flex-wrap gap-2">
 					<button class="btn btn-sm" disabled={!m.online} title={t('modules.identify_hint')} onclick={() => act(m.uid, () => api.identify(m.uid), false)}>{t('modules.identify')}</button>
 					<button class="btn btn-sm" onclick={() => (consoles[m.uid] = !consoles[m.uid])}>{t('modules.console')}</button>
+					{#if m.wireable}
+						<button class="btn btn-sm" onclick={() => (wiringFor = m)} data-testid="wiring-open"><Cable class="size-4" aria-hidden="true" />{t('modules.wiring')}</button>
+					{/if}
 					{#if fw && m.online && m.update === 'uf2'}
 						<button class="btn btn-sm" disabled={fw.busy || active(jobFor(m.uid))} title={t('fw.upload_hint')} onclick={() => upload(m)}>
 							<Upload class="size-4" aria-hidden="true" />{t('fw.upload')}
@@ -226,7 +233,16 @@
 				</div>
 			</div>
 
+			{#if m.wireable && m.online && (m.caps ?? []).length === 0}
+				<div class="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-stone-300 p-3 text-sm" data-testid="not-wired">
+					<Cable class="size-5 shrink-0 text-stone-500" aria-hidden="true" />
+					<p class="min-w-0 flex-1">{t('modules.not_wired')}</p>
+					<button class="btn btn-sm" onclick={() => (wiringFor = m)}>{t('modules.set_up_wiring')}</button>
+				</div>
+			{/if}
+
 			{#if d}
+				{#if (m.caps ?? []).length > 0}
 				<div class="mt-4 overflow-x-auto">
 					<table class="w-full text-sm">
 						<thead class="text-left text-xs text-stone-500 uppercase">
@@ -268,6 +284,7 @@
 						</tbody>
 					</table>
 				</div>
+				{/if}
 
 				<!-- device panels below the table, full width (phones) -->
 				{#each (m.caps ?? []).filter((c) => c.third_party && c.described && panelOpen(m.uid, c.instance)) as c (c.instance)}
@@ -311,3 +328,5 @@
 		</section>
 	{/if}
 </div>
+
+{#if wiringFor}<WiringEditor module={wiringFor} onclose={() => (wiringFor = null)} />{/if}

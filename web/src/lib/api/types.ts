@@ -408,6 +408,8 @@ export type ModuleInfo = {
 	usb_path: string;
 	connected_at: string;
 	caps: CapView[] | null;
+	/** Takes its wiring from the kicker (generic firmware, spec 11 §6). */
+	wireable: boolean;
 	/** What the module's repository says about it (spec 11 §5); missing = no repository describes it. */
 	about?: { repo: string; repo_name: string; builtin: boolean; name?: string; description?: string; docs?: string };
 };
@@ -781,4 +783,24 @@ export type RepoPreview = {
 	modules: RepoModule[];
 	needs_server?: string;
 	conflicts: RepoConflict[];
+};
+
+// Generic firmware wiring (spec 11 §6, admins)
+export type WiringEntry = { type: string; i: string; pins: Record<string, number>; o?: Record<string, unknown> };
+export type PinKind = 'input' | 'output' | 'pwm' | 'analog';
+export type ComponentDef = {
+	type: string;
+	fw: string;
+	capability: string;
+	name: string;
+	pins: { name: string; kind: PinKind }[];
+	options?: JSONSchema;
+};
+export type BoardDef = { name: string; pins: { gpio: number; label: string; kinds: PinKind[] }[] };
+export type WiringView = {
+	wiring: { c: WiringEntry[] } | null;
+	error?: string;
+	remembered: { c: WiringEntry[]; at: string } | null;
+	components: ComponentDef[];
+	board: BoardDef | null;
 };
