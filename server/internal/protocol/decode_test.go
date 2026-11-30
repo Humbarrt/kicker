@@ -38,6 +38,12 @@ func TestDecodeValid(t *testing.T) {
 		{ServerToModule, `{"t":"sleep","id":3}`, TSleep},
 		{ServerToModule, `{"t":"update","id":3}`, TUpdate},
 		{ServerToModule, `{"t":"identify","id":4,"d":{"s":5}}`, TIdentify},
+		// generic firmware (spec 11 §6)
+		{ModuleToServer, `{"t":"announce","v":1,"uid":"u","ts":1,"fw":{"name":"kicker-generic","ver":"1.0.0"},"mf":"kicker/generic","wr":1,"caps":[]}`, TAnnounce},
+		{ServerToModule, `{"t":"wiring","id":5}`, TWiring},
+		{ServerToModule, `{"t":"wiring","id":6,"d":{"c":[{"type":"goal_gate","i":"a","pins":{"in":2},"o":{"level":"low"}}]}}`, TWiring},
+		{ModuleToServer, `{"t":"wiring","id":5,"d":{"c":[]}}`, TWiring},
+		{ModuleToServer, `{"t":"nack","id":6,"code":"pin_in_use","msg":"b.in: GP2 is already used"}`, TNack},
 	}
 	for _, tt := range tests {
 		msg, warnings, err := DecodeFrom(tt.dir, []byte(tt.line))
@@ -63,6 +69,9 @@ func TestDecodeErrors(t *testing.T) {
 		msg  string // substring of the error message
 	}{
 		{"not json", ModuleToServer, `{"t":"evt",`, ErrBadJSON, ""},
+		{"wiring without d from a module", ModuleToServer, `{"t":"wiring","id":5}`, ErrSchema, "needs d"},
+		{"wiring entry without pins", ServerToModule, `{"t":"wiring","id":5,"d":{"c":[{"type":"goal_gate","i":"a"}]}}`, ErrSchema, "pins"},
+		{"wr out of range", ModuleToServer, `{"t":"announce","v":1,"uid":"u","ts":1,"fw":{"name":"x","ver":"1.0.0"},"mf":"a/b","wr":2,"caps":[]}`, ErrSchema, "wr"},
 		{"array", ModuleToServer, `[1,2]`, ErrSchema, "object"},
 		{"no t", ModuleToServer, `{"id":1}`, ErrSchema, "missing field t"},
 		{"t not string", ModuleToServer, `{"t":5}`, ErrSchema, "t must be a string"},

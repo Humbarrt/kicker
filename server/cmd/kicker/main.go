@@ -111,6 +111,7 @@ func serve(args []string) error {
 	dataDir := fs.String("data", "./data", "data folder (database, pictures, keys)")
 	sim := fs.Bool("sim", false, "add virtual modules (simulator); real serial modules still work")
 	simThirdParty := fs.Bool("sim-third-party", false, "with --sim: also a simulated third-party LED strip (example/led-strip)")
+	simGeneric := fs.Bool("sim-generic", false, "with --sim: also a simulated module with the generic firmware (kicker/generic)")
 	noSerial := fs.Bool("no-serial", false, "don't scan serial ports for modules")
 	dev := fs.Bool("dev", false, "development mode (verbose logs, gin debug)")
 	usbRoot := fs.String("usb-root", "/media/kicker", "where USB drives are mounted (backup targets)")
@@ -282,6 +283,9 @@ func serve(args []string) error {
 		hostOpts.Virtual = []*virtual.Module{virtual.GoalSensorModule("sim-goal-sensor"), home.Module, away.Module}
 		if *simThirdParty { // a module with a capability of its own (spec 11 §5)
 			hostOpts.Virtual = append(hostOpts.Virtual, virtual.LEDStripModule("sim-led-strip"))
+		}
+		if *simGeneric { // the generic firmware, not wired yet (spec 11 §6)
+			hostOpts.Virtual = append(hostOpts.Virtual, virtual.GenericModule("sim-generic"))
 		}
 		hostOpts.AutoAdoptVirtual = true
 		simulator = simpkg.New(hostOpts.Virtual, home, away)

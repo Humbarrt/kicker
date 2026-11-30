@@ -50,6 +50,7 @@ Changed 2026-11-24: goal sensors are no longer a wake source – their gates are
 | `identify` | `id`, `d:{s}` (seconds) | `ack`; then blink an LED / beep for `s` seconds |
 | `reboot` | `id` | `ack`, then reboot |
 | `update` | `id` | `ack`, then enter the bootloader (see §9) |
+| `wiring` | `id`, `d`? (`{c:[…]}`) | only modules with `wr:1` (generic firmware, spec 11 §6): without `d` the module answers `wiring` with its current wiring; with `d` it checks and stores it, `ack`, then reboots – or `nack`. Other modules answer `err unknown_type` |
 | `err` | `code`, `msg`, `ref`? | – |
 
 ### Module → server
@@ -62,6 +63,7 @@ Changed 2026-11-24: goal sensors are no longer a wake source – their gates are
 | `nack` | `id`, `code`, `msg`? | – |
 | `status` | `i`?, `s` = `ok`/`degraded`/`fault`, `msg`? | – |
 | `log` | `l` = `d`/`i`/`w`/`e`, `m` | – |
+| `wiring` | `id`, `d:{c:[…]}` | – (the answer to a `wiring` question, spec 11 §6) |
 | `err` | `code`, `msg`, `ref`? | – |
 
 ### Config is a partial update
@@ -82,6 +84,7 @@ Changed 2026-11-24: goal sensors are no longer a wake source – their gates are
 | `mf` | manifest id (`vendor/name`), links the module to its marketplace manifest |
 | `hw` | free-text board name (shown in the UI) |
 | `upd` | update method: `uf2` / `esptool` / `none` |
+| `wr` | `1` = the module takes its wiring from the server (generic firmware, spec 11 §6); missing = fixed wiring |
 | `caps` | up to 16 entries: `i` instance, `c` capability, `cv` capability version, `p` optional static params, `w:1` if it can wake the table |
 
 - The module sends `announce` in response to `hello`, **and once on its own right after booting**. The server therefore often receives two announces in a row (boot + reply to `hello`), and a board with a USB-UART bridge can reboot while the port stays open.
@@ -140,6 +143,7 @@ server → {"t":"ack","n":0}
 | `busy` | can't do it right now, retry later |
 | `hw_fault` | hardware problem (also send `status fault`) |
 | `not_ready` | e.g. still initialising |
+| `unknown_component`, `bad_pin`, `pin_in_use`, `too_many`, `bad_option` | a `wiring` that doesn't fit (spec 11 §6) |
 
 ## 9. Power and updates
 - `sleep`: the module turns off displays and LEDs, detaches servos, switches NFC readers to low-power polling. It stays connected and keeps answering pings.

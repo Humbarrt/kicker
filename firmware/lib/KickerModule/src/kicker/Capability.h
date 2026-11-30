@@ -13,6 +13,12 @@ constexpr const char* BadArgs = "bad_args";
 constexpr const char* Busy = "busy";
 constexpr const char* HwFault = "hw_fault";
 constexpr const char* NotReady = "not_ready";
+// wiring (spec 11 §6)
+constexpr const char* UnknownComponent = "unknown_component";
+constexpr const char* BadPin = "bad_pin";
+constexpr const char* PinInUse = "pin_in_use";
+constexpr const char* TooMany = "too_many";
+constexpr const char* BadOption = "bad_option";
 }  // namespace nack
 
 // Result of a command or config: ok → ack, otherwise nack with a code (and optional message).

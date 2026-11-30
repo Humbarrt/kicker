@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,8 @@ const monitorHelp = `Commands (type and press Enter):
   cmd <instance> <name> [json]   send a capability command, e.g.  cmd x honk {"ms":300}
   cfg <instance|-> <json>   send a (partial) config, e.g.  cfg a {"lockout_ms":1500}
   identify [seconds]        blink the module's LED
+  wiring [json]             show a generic module's wiring, or set it, e.g.
+                            wiring {"c":[{"type":"goal_gate","i":"a","pins":{"in":2}}]}
   sleep | wake | reboot | update
   pings                     toggle showing ping/pong lines
   help | quit`
@@ -230,6 +233,9 @@ func runCommand(ctx context.Context, sess *session.Session, line string, out *pr
 		build = func(id uint32) protocol.Message {
 			return &protocol.Identify{T: protocol.TIdentify, ID: id, D: protocol.IdentifyArgs{S: s}}
 		}
+	case "wiring":
+		monitorWiring(ctx, sess, rest, out)
+		return
 	case "sleep", "wake", "reboot", "update":
 		t := protocol.Type(verb)
 		build = func(id uint32) protocol.Message { return &protocol.Simple{T: t, ID: id} }
@@ -244,6 +250,50 @@ func runCommand(ctx context.Context, sess *session.Session, line string, out *pr
 		out.fail("%v", err)
 	case res.OK:
 		out.ok("ack")
+	default:
+		out.fail("nack %s %s", res.Code, res.Msg)
+	}
+}
+
+// monitorWiring shows or sets a generic module's wiring (spec 11 §6).
+func monitorWiring(ctx context.Context, sess *session.Session, arg string, out *printer) {
+	if arg == "" {
+		w, err := sess.Wiring(ctx)
+		if err != nil {
+			out.fail("%v", err)
+			return
+		}
+		if len(w.C) == 0 {
+			out.ok("not wired yet")
+			return
+		}
+		for _, e := range w.C {
+			pins := make([]string, 0, len(e.Pins))
+			for name, gpio := range e.Pins {
+				pins = append(pins, fmt.Sprintf("%s=GP%d", name, gpio))
+			}
+			sort.Strings(pins)
+			opts := ""
+			if len(e.O) > 0 {
+				opts = " " + string(e.O)
+			}
+			out.ok("%s: %s %s%s", e.I, e.Type, strings.Join(pins, " "), opts)
+		}
+		return
+	}
+	var w protocol.WiringData
+	dec := json.NewDecoder(strings.NewReader(arg))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&w); err != nil {
+		out.fail("usage: wiring {\"c\":[{\"type\":…,\"i\":…,\"pins\":{…}}]} – %v", err)
+		return
+	}
+	res, err := sess.SetWiring(ctx, w)
+	switch {
+	case err != nil:
+		out.fail("%v", err)
+	case res.OK:
+		out.ok("stored – the module restarts with the new wiring")
 	default:
 		out.fail("nack %s %s", res.Code, res.Msg)
 	}

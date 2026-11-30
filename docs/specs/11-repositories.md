@@ -105,7 +105,7 @@ One prebuilt firmware per board: `kicker/generic`, from our repository. The wiri
       "options": { "type": "object", "properties": { "level": { "enum": ["low", "high"], "description": "pin level while the beam is broken" } } } }
   ]
   ```
-  In M8: `goal_gate`. The others (coin slot, corner sensor, dispenser, display) join with their milestones.
+  In M8: `goal_gate`. The others (coin slot, corner sensor, dispenser, display) join with their milestones. Kept by hand in `firmware/components.json`, next to `firmware/boards.json`.
 - **Boards** list the usable pins, so the UI never offers a pin that is wired to something else on the board:
   ```json
   "boards": { "waveshare_rp2040_zero": { "name": "RP2040-Zero", "pins": [ { "gpio": 0, "label": "GP0", "kinds": ["input", "output", "pwm"] } ] } }
@@ -121,6 +121,14 @@ One prebuilt firmware per board: `kicker/generic`, from our repository. The wiri
 - `kicker monitor` gets a `wiring` command (show, set from a JSON line).
 - **Library:** a component registry and the wiring store (flash, arduino-pico `EEPROM`/LittleFS), `firmware/modules/generic` with one environment per board; module projects with fixed wiring (like `goal-sensor`) keep working.
 - **Simulator:** a virtual generic module that takes wiring and announces the matching virtual capabilities.
+- **As built (task 6):**
+  - One source for pins and components: `go generate` turns `firmware/boards.json` and `firmware/components.json` into the library's `kicker/Generated.h` and the server's `wiring` tables; a test fails if they are out of date. The server's `wiring.Check` applies the firmware's rules (same cases in both test suites), so the server can refuse a wrong wiring before a module does.
+  - Instance names: a–z, 0–9 and `_`, starting with a letter, at most 16 characters, unique; otherwise `nack bad_args`. A wiring over 1 KB of JSON is `too_many`.
+  - The firmware finds its board's pins by `BOARD_NAME` (the PlatformIO board id, the same as `hw`); an unknown board can't be wired and logs an error.
+  - The wiring lives in the flash sector of arduino-pico's `EEPROM` (4 KB at the end of flash). A UF2 only writes the blocks of its image, so the wiring survives firmware updates; a module erased completely ("nuke" UF2) loses it – that is what "restore" is for.
+  - A stored wiring that no longer fits (e.g. a component an older firmware had) makes no capabilities; the module logs why once the server listens, and still reports it, so it can be fixed in the editor.
+  - Asking again with the same `id` gets the same answer without storing again (spec 01 §7). The module reboots only after a stored wiring.
+  - `kicker serve --sim --sim-generic` adds a virtual generic module (`sim-generic`, board RP2040-Zero, not wired).
 
 ## 7. API (admins)
 - `GET /api/repositories` – the list with status (name, author, key fingerprint, version of the release in use, last refresh, error, key changed, conflicts, modules).

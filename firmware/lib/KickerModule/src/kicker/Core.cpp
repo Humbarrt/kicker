@@ -115,7 +115,7 @@ void Core::handleLine(const char* line, size_t len) {
 
   bool needsId = strcmp(t, "ping") == 0 || strcmp(t, "cfg") == 0 || strcmp(t, "cmd") == 0 ||
                  strcmp(t, "sleep") == 0 || strcmp(t, "wake") == 0 || strcmp(t, "identify") == 0 ||
-                 strcmp(t, "reboot") == 0 || strcmp(t, "update") == 0;
+                 strcmp(t, "reboot") == 0 || strcmp(t, "update") == 0 || strcmp(t, "wiring") == 0;
   if (!needsId) {
     sendErr("unknown_type", t, hasId, id);
     return;
@@ -141,6 +141,7 @@ void Core::handleLine(const char* line, size_t len) {
   }
   if (strcmp(t, "cfg") == 0) return handleConfig(msg, id);
   if (strcmp(t, "cmd") == 0) return handleCommand(msg, id);
+  if (strcmp(t, "wiring") == 0) return handleWiring(msg, id);
   handleModuleCommand(t, msg, id);
 }
 
@@ -212,6 +213,29 @@ void Core::handleCommand(JsonDocument& msg, uint32_t id) {
   r = cap->onCommand(name, msg["d"].as<JsonObjectConst>());
   remember(id, r);
   sendResult(id, r);
+}
+
+// wiring without d: the current wiring; with d: a new one – checked, stored, then a reboot applies
+// it (spec 11 §6).
+void Core::handleWiring(JsonDocument& msg, uint32_t id) {
+  if (!wiring_) return sendErr("unknown_type", "this module takes no wiring", true, id);
+  JsonVariantConst d = msg["d"];
+  if (d.isNull()) {
+    JsonDocument out;
+    out["t"] = "wiring";
+    out["id"] = id;
+    JsonObject od = out["d"].to<JsonObject>();
+    wiring_->report(od);
+    if (!od["c"].is<JsonArray>()) od["c"].to<JsonArray>();
+    sendDoc(out);
+    return;
+  }
+  Result r;
+  if (remembered(id, r)) return sendResult(id, r);
+  r = d.is<JsonObjectConst>() ? wiring_->apply(d.as<JsonObjectConst>()) : Result::fail(nack::BadArgs, "d must be an object");
+  remember(id, r);
+  sendResult(id, r);
+  if (r.isOk() && onReboot_) deferred_ = DoReboot;  // the new capabilities are made at boot
 }
 
 void Core::handleModuleCommand(const char* t, JsonDocument& msg, uint32_t id) {
@@ -345,6 +369,7 @@ void Core::sendAnnounce() {
   doc["mf"] = info_.manifestId;
   if (info_.hardware && *info_.hardware) doc["hw"] = info_.hardware;
   if (info_.update && *info_.update) doc["upd"] = info_.update;
+  if (wiring_) doc["wr"] = 1;
   JsonArray caps = doc["caps"].to<JsonArray>();
   for (uint8_t i = 0; i < capCount_; i++) {
     Capability* c = caps_[i];

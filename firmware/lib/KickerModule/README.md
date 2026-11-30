@@ -34,6 +34,25 @@ place. Ready-made components: `GoalGate` (more with their milestones).
 If you read the sensor yourself, use the plain capability instead, e.g. `GoalSensor goalA("a");`
 and call `goalA.goal()`.
 
+## The generic firmware: wiring from the server
+`GenericModule` (spec 11 §6) adds the components a module is wired with in the kicker's modules page,
+instead of a list in code. The wiring is stored in flash (`EepromWiringStore`) and turned into
+capabilities at boot; the module announces `wr:1` and answers the server's `wiring` messages.
+
+```cpp
+KickerModule km(KM_MANIFEST, KM_VERSION, BOARD_NAME);
+GenericModule generic(km, BOARD_NAME);   // the board's pins come from firmware/boards.json
+
+void setup() {
+  Serial.begin(115200);
+  generic.begin();                       // the stored wiring → capabilities
+  km.begin(Serial);
+}
+void loop() { km.loop(); }
+```
+
+The checking and storing logic (`kicker/Wiring.h`) is plain C++ and tested natively (`test/test_wiring`).
+
 ## Light gates: BeamDetector
 `GoalGate` uses `kicker/BeamDetector.h`, which turns raw light-gate edges into goals: blocks shorter than `min_block_us`
 are noise, a goal is reported as soon as the beam has been blocked long enough (timestamped at the

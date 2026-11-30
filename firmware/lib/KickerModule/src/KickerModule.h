@@ -33,6 +33,8 @@ namespace nack = kicker::nack;
 #include <Arduino.h>
 
 #include "kicker/GoalGate.h"
+#include "kicker/Generic.h"
+using kicker::GenericModule;
 using kicker::GoalGate;
 
 class KickerModule {

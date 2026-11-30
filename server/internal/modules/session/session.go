@@ -171,6 +171,8 @@ type Result struct {
 	OK   bool
 	Code protocol.NackCode // set when !OK
 	Msg  string
+	// Wiring: the module's answer to a wiring question (spec 11 §6).
+	Wiring *protocol.WiringData
 }
 
 type pendingCmd struct {
@@ -392,6 +394,9 @@ func (s *Session) handleLine(l protocol.Line) {
 	case *protocol.Log:
 		s.opts.OnEvent(cl)
 		s.opts.OnEvent(LogLine{Level: m.L, Message: m.M})
+	case *protocol.Wiring:
+		s.opts.OnEvent(cl)
+		s.finishCommand(m.ID, Result{OK: true, Wiring: m.D})
 	case *protocol.Err:
 		s.opts.OnEvent(cl)
 		if m.Ref != nil {
@@ -730,6 +735,34 @@ func (s *Session) Cmd(ctx context.Context, instance, name string, data any) (Res
 	}
 	return s.Command(ctx, func(id uint32) protocol.Message {
 		return &protocol.Cmd{T: protocol.TCmd, ID: id, I: instance, C: name, D: raw}
+	})
+}
+
+// ErrNoWiring: the module didn't answer with its wiring (it takes none, or refused the question).
+var ErrNoWiring = errors.New("the module didn't send its wiring")
+
+// Wiring asks a generic module for its wiring (spec 11 §6).
+func (s *Session) Wiring(ctx context.Context) (protocol.WiringData, error) {
+	res, err := s.Command(ctx, func(id uint32) protocol.Message {
+		return &protocol.Wiring{T: protocol.TWiring, ID: id}
+	})
+	if err != nil {
+		return protocol.WiringData{}, err
+	}
+	if !res.OK || res.Wiring == nil {
+		return protocol.WiringData{}, fmt.Errorf("%w: %s %s", ErrNoWiring, res.Code, res.Msg)
+	}
+	return *res.Wiring, nil
+}
+
+// SetWiring sends a generic module a new wiring. On ack the module has stored it and reboots,
+// then announces the capabilities of the new wiring; a nack says what doesn't fit.
+func (s *Session) SetWiring(ctx context.Context, w protocol.WiringData) (Result, error) {
+	if w.C == nil {
+		w.C = []protocol.WiringEntry{}
+	}
+	return s.Command(ctx, func(id uint32) protocol.Message {
+		return &protocol.Wiring{T: protocol.TWiring, ID: id, D: &w}
 	})
 }
 

@@ -38,6 +38,11 @@ type Module struct {
 	Caps      []Cap
 	OnCommand CommandFunc // optional; default acks everything
 	OnReady   func()      // optional; called after `ready`, e.g. for the state sync (spec 01 §6)
+	// OnWiring makes the module take its wiring from the server (generic firmware, spec 11 §6;
+	// announces wr:1): it checks a new wiring and returns the capabilities it gives, or a nack.
+	OnWiring func(protocol.WiringData) ([]Cap, *protocol.Nack)
+	// Wiring is the stored wiring (set it before Run to start wired, with matching Caps).
+	Wiring protocol.WiringData
 
 	mu       sync.Mutex
 	w        io.Writer
@@ -189,7 +194,38 @@ func (m *Module) handle(msg protocol.Message) {
 		m.ackID(v.ID)
 	case *protocol.Identify:
 		m.ackID(v.ID)
+	case *protocol.Wiring:
+		m.handleWiring(v)
 	}
+}
+
+func (m *Module) handleWiring(v *protocol.Wiring) {
+	m.mu.Lock()
+	check, current := m.OnWiring, m.Wiring
+	m.mu.Unlock()
+	if check == nil {
+		ref := v.ID
+		m.write(&protocol.Err{T: protocol.TErr, Code: protocol.ErrUnknownType, Msg: "this module takes no wiring", Ref: &ref})
+		return
+	}
+	if v.D == nil {
+		if current.C == nil {
+			current.C = []protocol.WiringEntry{}
+		}
+		m.write(&protocol.Wiring{T: protocol.TWiring, ID: v.ID, D: &current})
+		return
+	}
+	caps, nack := check(*v.D)
+	if nack != nil {
+		nack.T, nack.ID = protocol.TNack, v.ID
+		m.write(nack)
+		return
+	}
+	m.mu.Lock()
+	m.Wiring, m.Caps = *v.D, caps
+	m.mu.Unlock()
+	m.ackID(v.ID)
+	m.Flash("") // stored: the module restarts with the new capabilities
 }
 
 // Emit sends an event; before `ready` it is queued (spec 01 §7). data may be nil.
@@ -278,13 +314,17 @@ func (m *Module) Pending() int {
 
 func (m *Module) announce() {
 	m.mu.Lock()
-	fw, upd := m.FWVersion, m.Update
+	fw, upd, list, wr := m.FWVersion, m.Update, append([]Cap(nil), m.Caps...), m.OnWiring != nil
 	m.mu.Unlock()
 	if upd == "" {
 		upd = "none"
 	}
-	caps := make([]protocol.CapEntry, 0, len(m.Caps))
-	for _, c := range m.Caps {
+	wrFlag := 0
+	if wr {
+		wrFlag = 1
+	}
+	caps := make([]protocol.CapEntry, 0, len(list))
+	for _, c := range list {
 		e := protocol.CapEntry{I: c.Instance, C: c.ID, CV: c.Version}
 		if c.CanWake {
 			e.W = 1
@@ -297,7 +337,7 @@ func (m *Module) announce() {
 	m.write(&protocol.Announce{
 		T: protocol.TAnnounce, V: protocol.Version, UID: m.UID, TS: m.now(),
 		FW: protocol.Firmware{Name: m.FWName, Ver: fw}, MF: m.Manifest, HW: m.Hardware, Upd: upd,
-		Caps: caps,
+		Wr: wrFlag, Caps: caps,
 	})
 }
 

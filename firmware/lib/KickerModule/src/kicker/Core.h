@@ -51,6 +51,16 @@ struct ModuleInfo {
 
 enum LogLevel : char { LogDebug = 'd', LogInfo = 'i', LogWarn = 'w', LogError = 'e' };
 
+// Takes wiring from the server (spec 11 §6): a module with a handler announces wr:1.
+class WiringHandler {
+ public:
+  virtual ~WiringHandler() {}
+  // Writes the current wiring into d ({"c": [...]}).
+  virtual void report(JsonObject d) = 0;
+  // Checks and stores a new wiring. On ok the module acks and reboots to apply it.
+  virtual Result apply(JsonObjectConst d) = 0;
+};
+
 class Core {
  public:
   typedef void (*VoidFn)();
@@ -62,6 +72,8 @@ class Core {
   // Registers a capability instance. Call before begin(). Returns false if full or duplicate.
   bool add(Capability& cap);
   void setUid(const char* uid);
+  // The module takes its wiring from the server (generic firmware). Call before begin().
+  void setWiring(WiringHandler* handler) { wiring_ = handler; }
 
   // Sends the unsolicited announce after boot (spec 01 §5).
   void begin();
@@ -131,6 +143,7 @@ class Core {
   void handleModuleCommand(const char* t, JsonDocument& msg, uint32_t id);
   void handleAck(JsonDocument& msg);
   void handleReady(JsonDocument& msg);
+  void handleWiring(JsonDocument& msg, uint32_t id);
 
   void sendAnnounce();
   void sendAckId(uint32_t id);
@@ -152,6 +165,7 @@ class Core {
   char uid_[40] = {0};
   Capability* caps_[KM_MAX_CAPS] = {};
   uint8_t capCount_ = 0;
+  WiringHandler* wiring_ = nullptr;
 
   LineBuffer<KM_MAX_LINE> in_;
   Clock64 clock_;

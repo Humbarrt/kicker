@@ -18,6 +18,9 @@ const (
 	TIdentify Type = "identify"
 	TReboot   Type = "reboot"
 	TUpdate   Type = "update"
+	// TWiring travels both ways (spec 11 §6): the server asks for (no d) or sets (d) the wiring
+	// of a generic module; the module answers a question with its wiring.
+	TWiring Type = "wiring"
 
 	// module → server
 	TAnnounce Type = "announce"
@@ -129,6 +132,7 @@ type Announce struct {
 	MF   string     `json:"mf" doc:"manifest id vendor/name"`
 	HW   string     `json:"hw,omitempty" doc:"board name, shown in the UI"`
 	Upd  string     `json:"upd,omitempty" enum:"uf2|esptool|none"`
+	Wr   int        `json:"wr,omitempty" min:"0" max:"1" doc:"1 = takes its wiring from the server (generic firmware, spec 11 §6)"`
 	Caps []CapEntry `json:"caps"`
 }
 
@@ -150,7 +154,7 @@ type Evt struct {
 type Nack struct {
 	T    Type     `json:"t"`
 	ID   uint32   `json:"id"`
-	Code NackCode `json:"code" enum:"unknown_command|bad_args|busy|hw_fault|not_ready"`
+	Code NackCode `json:"code" enum:"unknown_command|bad_args|busy|hw_fault|not_ready|unknown_component|bad_pin|pin_in_use|too_many|bad_option"`
 	Msg  string   `json:"msg,omitempty"`
 }
 
@@ -168,6 +172,27 @@ type Log struct {
 }
 
 // --- both directions -------------------------------------------------------
+
+// WiringEntry is one component wired to a generic module.
+type WiringEntry struct {
+	Type string          `json:"type" doc:"component type, e.g. goal_gate"`
+	I    string          `json:"i" doc:"instance name it is announced as"`
+	Pins map[string]int  `json:"pins" doc:"the component's pins → GPIO numbers"`
+	O    json.RawMessage `json:"o,omitempty" doc:"the component's options"`
+}
+
+// WiringData is a generic module's wiring.
+type WiringData struct {
+	C []WiringEntry `json:"c" doc:"the wired components, at most 16"`
+}
+
+// Wiring asks for (server, no d), sets (server, d) or reports (module, d) a generic module's
+// wiring (spec 11 §6). Setting is answered with ack or nack, after which the module reboots.
+type Wiring struct {
+	T  Type        `json:"t"`
+	ID uint32      `json:"id"`
+	D  *WiringData `json:"d,omitempty"`
+}
 
 // Ack acknowledges an event (server → module, N set) or a command (module → server, ID set).
 type Ack struct {
@@ -198,6 +223,14 @@ func (*Status) Type() Type   { return TStatus }
 func (*Log) Type() Type      { return TLog }
 func (*Ack) Type() Type      { return TAck }
 func (*Err) Type() Type      { return TErr }
+func (*Wiring) Type() Type   { return TWiring }
+
+func (w *Wiring) validate() *Error {
+	if w.D != nil && len(w.D.C) > MaxCapabilities {
+		return errf(ErrSchema, "wiring: %d components, at most %d", len(w.D.C), MaxCapabilities)
+	}
+	return nil
+}
 
 func (a *Ack) validate() *Error {
 	if (a.ID == nil) == (a.N == nil) {
@@ -256,4 +289,5 @@ var messageTypes = map[Type]struct {
 	TLog:      {func() Message { return &Log{} }, []Direction{ModuleToServer}},
 	TAck:      {func() Message { return &Ack{} }, []Direction{ServerToModule, ModuleToServer}},
 	TErr:      {func() Message { return &Err{} }, []Direction{ServerToModule, ModuleToServer}},
+	TWiring:   {func() Message { return &Wiring{} }, []Direction{ServerToModule, ModuleToServer}},
 }

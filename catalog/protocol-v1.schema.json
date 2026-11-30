@@ -114,6 +114,12 @@
           "description": "protocol version chosen by the module",
           "minimum": 1,
           "type": "integer"
+        },
+        "wr": {
+          "description": "1 = takes its wiring from the server (generic firmware, spec 11 §6)",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -345,7 +351,12 @@
             "bad_args",
             "busy",
             "hw_fault",
-            "not_ready"
+            "not_ready",
+            "unknown_component",
+            "bad_pin",
+            "pin_in_use",
+            "too_many",
+            "bad_option"
           ],
           "type": "string"
         },
@@ -515,6 +526,66 @@
         },
         "t": {
           "const": "wake"
+        }
+      },
+      "required": [
+        "t",
+        "id"
+      ],
+      "type": "object"
+    },
+    "wiring": {
+      "properties": {
+        "d": {
+          "properties": {
+            "c": {
+              "description": "the wired components, at most 16",
+              "items": {
+                "properties": {
+                  "i": {
+                    "description": "instance name it is announced as",
+                    "type": "string"
+                  },
+                  "o": {
+                    "description": "the component's options"
+                  },
+                  "pins": {
+                    "additionalProperties": {
+                      "type": "integer"
+                    },
+                    "description": "the component's pins → GPIO numbers",
+                    "type": "object"
+                  },
+                  "type": {
+                    "description": "component type, e.g. goal_gate",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "i",
+                  "pins"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "c"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "id": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "t": {
+          "const": "wiring"
         }
       },
       "required": [

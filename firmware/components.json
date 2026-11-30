@@ -1,0 +1,20 @@
+[
+  {
+    "type": "goal_gate",
+    "fw": "kicker-generic",
+    "capability": "goal_sensor@1",
+    "name": "Light gate",
+    "pins": [{ "name": "in", "kind": "input" }],
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": ["low", "high"],
+          "title": "Level while broken",
+          "description": "the pin level while the beam is broken (Adafruit 2168: low)"
+        }
+      }
+    }
+  }
+]

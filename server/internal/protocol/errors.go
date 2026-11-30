@@ -25,6 +25,12 @@ const (
 	NackBusy           NackCode = "busy"
 	NackHWFault        NackCode = "hw_fault"
 	NackNotReady       NackCode = "not_ready"
+	// wiring (spec 11 §6)
+	NackUnknownComponent NackCode = "unknown_component"
+	NackBadPin           NackCode = "bad_pin"
+	NackPinInUse         NackCode = "pin_in_use"
+	NackTooMany          NackCode = "too_many"
+	NackBadOption        NackCode = "bad_option"
 )
 
 // Error is a protocol error. It maps 1:1 to an `err` message, so the server can

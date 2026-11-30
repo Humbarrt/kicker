@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ type fakeModule struct {
 	dropN  int              // ignore the first N sends of any cmd
 	seen   map[float64]int
 	ts     int64
+	wiring string // the stored wiring ({"c":[...]}); "" = the module takes no wiring
 }
 
 const announceLine = `{"t":"announce","v":1,"uid":"e66141040b3c2a29","ts":1000,"fw":{"name":"kicker-goal-sensor","ver":"0.2.0"},"mf":"kicker/goal-sensor","hw":"rp2040-zero","upd":"uf2","caps":[{"i":"a","c":"goal_sensor","cv":1},{"i":"b","c":"goal_sensor","cv":1,"w":1},{"i":"x","c":"acme.test/horn","cv":1}]}`
@@ -56,6 +58,27 @@ func (m *fakeModule) run() {
 				ts := m.ts
 				m.mu.Unlock()
 				m.send(`{"t":"pong","id":` + itoa(id) + `,"ts":` + itoa(float64(ts)) + `}`)
+			}
+		case "wiring":
+			m.mu.Lock()
+			stored := m.wiring
+			m.mu.Unlock()
+			d, set := msg["d"]
+			switch {
+			case stored == "":
+				m.send(`{"t":"err","code":"unknown_type","msg":"this module takes no wiring","ref":` + itoa(id) + `}`)
+			case !set:
+				m.send(`{"t":"wiring","id":` + itoa(id) + `,"d":` + stored + `}`)
+			default:
+				b, _ := json.Marshal(d)
+				if strings.Contains(string(b), `"in":99`) {
+					m.send(`{"t":"nack","id":` + itoa(id) + `,"code":"bad_pin","msg":"a.in: GPIO 99 isn't usable on this board"}`)
+					continue
+				}
+				m.mu.Lock()
+				m.wiring = string(b)
+				m.mu.Unlock()
+				m.send(`{"t":"ack","id":` + itoa(id) + `}`)
 			}
 		case "cmd", "cfg":
 			m.mu.Lock()
@@ -427,5 +450,40 @@ func TestClockOffset(t *testing.T) {
 	off2 := c.add(base.Add(time.Second), base.Add(time.Second+50*time.Millisecond), 11_000_000)
 	if off2 != off {
 		t.Errorf("best (lowest RTT) sample must win: %v vs %v", off2, off)
+	}
+}
+
+// The generic firmware's wiring (spec 11 §6): asked for, set, refused, and a module that takes none.
+func TestWiring(t *testing.T) {
+	ctx := context.Background()
+	h := start(t, func(m *fakeModule) { m.wiring = `{"c":[]}` }, Options{})
+	h.announced(t)
+	w, err := h.sess.Wiring(ctx)
+	if err != nil || w.C == nil || len(w.C) != 0 {
+		t.Fatalf("empty wiring: %+v %v", w, err)
+	}
+	set := protocol.WiringData{C: []protocol.WiringEntry{{Type: "goal_gate", I: "a", Pins: map[string]int{"in": 2}, O: json.RawMessage(`{"level":"low"}`)}}}
+	if res, err := h.sess.SetWiring(ctx, set); err != nil || !res.OK {
+		t.Fatalf("set: %+v %v", res, err)
+	}
+	w, err = h.sess.Wiring(ctx)
+	if err != nil || len(w.C) != 1 || w.C[0].Pins["in"] != 2 || string(w.C[0].O) != `{"level":"low"}` {
+		t.Fatalf("read back: %+v %v", w, err)
+	}
+	set.C[0].Pins["in"] = 99
+	if res, err := h.sess.SetWiring(ctx, set); err != nil || res.OK || res.Code != protocol.NackBadPin || !strings.Contains(res.Msg, "GPIO 99") {
+		t.Errorf("refused: %+v %v", res, err)
+	}
+	if res, err := h.sess.SetWiring(ctx, protocol.WiringData{}); err != nil || !res.OK {
+		t.Errorf("clearing: %+v %v", res, err)
+	}
+	if msgs := h.mod.sent("wiring"); len(msgs) == 0 || fmt.Sprint(msgs[len(msgs)-1]["d"]) != "map[c:[]]" {
+		t.Errorf("an empty wiring is sent as c: []: %v", msgs[len(msgs)-1])
+	}
+
+	h2 := start(t, nil, Options{})
+	h2.announced(t)
+	if _, err := h2.sess.Wiring(ctx); !errors.Is(err, ErrNoWiring) || !strings.Contains(err.Error(), "unknown_type") {
+		t.Errorf("a module without wiring: %v", err)
 	}
 }

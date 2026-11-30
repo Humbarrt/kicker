@@ -70,6 +70,9 @@ func decode(line []byte, dir *Direction) (Message, []string, error) {
 			return nil, warnings, withRef(perr)
 		}
 	}
+	if w, ok := msg.(*Wiring); ok && dir != nil && *dir == ModuleToServer && w.D == nil {
+		return nil, warnings, withRef(errf(ErrSchema, "wiring from a module needs d"))
+	}
 	if a, ok := msg.(*Ack); ok && dir != nil {
 		if *dir == ModuleToServer && a.ID == nil {
 			return nil, warnings, errf(ErrSchema, "ack from a module needs id")
