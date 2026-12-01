@@ -10,8 +10,16 @@
 		open = $bindable(false),
 		player = null,
 		mine = false,
+		initialName = '',
 		onsaved
-	}: { open: boolean; player?: Player | null; mine?: boolean; onsaved: (p: Player | null) => void } = $props();
+	}: {
+		open: boolean;
+		player?: Player | null;
+		mine?: boolean;
+		/** A new player's name to start with (e.g. what was typed into the player picker's search). */
+		initialName?: string;
+		onsaved: (p: Player | null) => void;
+	} = $props();
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let name = $state('');
@@ -27,7 +35,7 @@
 		if (open && !dialog.open) {
 			error = '';
 			current = player;
-			name = player ? tPlayer(player) : '';
+			name = player ? tPlayer(player) : initialName;
 			color = player?.color ?? '';
 			api.palette().then((p) => {
 				palette = p.colors;
@@ -41,6 +49,7 @@
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
+		e.stopPropagation(); // opened from a dialog inside another form (the player picker)
 		busy = true;
 		error = '';
 		try {

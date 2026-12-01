@@ -4,13 +4,17 @@
 	// latest games; everyone else, and recent players that don't fit, follow A–Z. With max 1 a tap picks and closes; otherwise players are ticked
 	// and added together ("Select all" without a max). Taken players stay visible, greyed out
 	// with a hint; the guest can always be picked. A dialog on wide screens, a bottom sheet on
-	// phones.
+	// phones. "New player" (with players.create) opens the player editor on top, starting with
+	// what was typed into the search; the new player is picked (max 1) or ticked right away.
 	import X from '@lucide/svelte/icons/x';
+	import UserPlus from '@lucide/svelte/icons/user-plus';
 	import Check from '@lucide/svelte/icons/check';
 	import { players } from '#lib/players.svelte.ts';
 	import { t, tPlayer } from '#lib/i18n.svelte.ts';
 	import type { Player } from '#lib/api/client.ts';
 	import PlayerAvatar from '#lib/components/PlayerAvatar.svelte';
+	import PlayerEditor from '#lib/components/PlayerEditor.svelte';
+	import { session } from '#lib/session.svelte.ts';
 
 	let {
 		open = $bindable(false),
@@ -40,6 +44,9 @@
 	let query = $state('');
 	let selected = $state<number[]>([]);
 	let busy = $state(false);
+	let creating = $state(false);
+	let newName = $state('');
+	const canCreate = $derived(session.can('players.create'));
 
 	$effect(() => {
 		if (!dialog) return;
@@ -103,6 +110,18 @@
 			busy = false;
 		}
 	}
+	function startCreate() {
+		newName = query.trim();
+		creating = true;
+	}
+	async function created(p: { id: number } | null) {
+		if (!p) return;
+		await players.reload();
+		query = '';
+		if (max === 1) return void finish([p.id]);
+		if (!full) selected = [...selected, p.id];
+		search?.focus();
+	}
 	// Enter with one player left: pick it (or tick it and start the next search).
 	function onkey(e: KeyboardEvent) {
 		if (e.key !== 'Enter') return;
@@ -153,14 +172,28 @@
 			<input bind:this={search} bind:value={query} onkeydown={onkey} type="search" class="input flex-1" placeholder={t('pick.search')}
 				aria-label={t('pick.search')} autocomplete="off" data-testid="pick-search" />
 			{#if max === 0}
-				<button type="button" class="btn btn-sm whitespace-nowrap" onclick={selectAll} data-testid="pick-all">{t('pick.select_all')}</button>
+				<button type="button" class="btn h-9.5 shrink-0 py-0 whitespace-nowrap" onclick={selectAll} data-testid="pick-all">{t('pick.select_all')}</button>
+			{/if}
+			{#if canCreate}
+				<!-- square, as tall as the search field (.input: 38px) -->
+				<button type="button" class="btn size-9.5 shrink-0 p-0" onclick={startCreate} data-testid="pick-new"
+					aria-label={t('pick.new')} title={t('pick.new')}>
+					<UserPlus class="size-4" aria-hidden="true" />
+				</button>
 			{/if}
 		</div>
 	</div>
 
 	<div class="min-h-40 flex-1 overflow-y-auto px-4 pb-3">
 		{#if !matches.all.length}
-			<p class="muted py-8 text-center">{t('pick.none')}</p>
+			<div class="py-8 text-center">
+				<p class="muted">{t('pick.none')}</p>
+				{#if canCreate && query.trim()}
+					<button type="button" class="btn mt-3" onclick={startCreate} data-testid="pick-create">
+						<UserPlus class="size-4" aria-hidden="true" />{t('pick.create', { name: query.trim() })}
+					</button>
+				{/if}
+			</div>
 		{:else if query.trim() || !matches.recent}
 			{@render section('', matches.all.map((p) => ({ p })))}
 		{:else}
@@ -179,3 +212,5 @@
 		</div>
 	{/if}
 </dialog>
+
+{#if canCreate}<PlayerEditor bind:open={creating} initialName={newName} onsaved={created} />{/if}
