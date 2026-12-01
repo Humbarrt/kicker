@@ -2,11 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 // A module repository for the tests (spec 11 §2): made with the real `kicker release` commands
 // and served over http on 127.0.0.1 (allowed: local network).
-const bin = process.env.KICKER_BIN ?? '../bin/kicker';
+// absolute: the commands run in the repository's temporary folder, so a relative KICKER_BIN
+// (make e2e passes ../bin/kicker) would point nowhere
+const bin = resolve(process.env.KICKER_BIN ?? '../bin/kicker');
 
 export type ModuleDef = {
 	dir: string; // folder name
