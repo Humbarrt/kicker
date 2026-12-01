@@ -125,7 +125,7 @@
 		<PlayerAvatar player={p} size={44} />
 		<span class="w-full truncate text-sm">{tPlayer(p)}</span>
 		{#if why}<span class="w-full truncate text-xs text-stone-500">{why}</span>{/if}
-		{#if on}<span class="absolute top-1 right-2 grid size-5 place-items-center rounded-full bg-emerald-600 text-xs text-white"><Check class="size-3.5" strokeWidth={3} aria-hidden="true" /></span>{/if}
+		{#if on}<span class="absolute top-1 right-2 grid size-5 place-items-center rounded-full bg-emerald-600 text-xs text-on-solid"><Check class="size-3.5" strokeWidth={3} aria-hidden="true" /></span>{/if}
 	</button>
 {/snippet}
 
@@ -139,7 +139,7 @@
 {/snippet}
 
 <dialog bind:this={dialog} onclose={() => (open = false)} data-testid="player-picker"
-	class="m-auto flex max-h-[85vh] text-left w-[min(34rem,calc(100vw-2rem))] flex-col rounded-2xl bg-white p-0 shadow-xl backdrop:bg-stone-900/40
+	class="m-auto flex max-h-[85vh] text-left w-[min(34rem,calc(100vw-2rem))] flex-col rounded-2xl bg-surface p-0 shadow-xl backdrop:bg-black/40
 		max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none [&:not([open])]:hidden">
 	<div class="space-y-3 border-b border-stone-100 px-5 pt-4 pb-3">
 		<div class="flex items-start gap-3">

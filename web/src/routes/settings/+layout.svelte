@@ -18,7 +18,7 @@
 			{#each tabs as tab (tab.href)}
 				<a href={tab.href}
 					class="-mb-px border-b-2 px-3 py-2 whitespace-nowrap {page.url.pathname.startsWith(tab.href) ? 'border-stone-900 font-medium' : 'border-transparent text-stone-500 hover:text-stone-800'}"
-					>{tab.label}{#if tab.badge}<span class="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">{tab.badge}</span>{/if}</a>
+					>{tab.label}{#if tab.badge}<span class="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-on-solid">{tab.badge}</span>{/if}</a>
 			{/each}
 		</nav>
 	{/if}

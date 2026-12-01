@@ -14,13 +14,13 @@
 	<label class="relative inline-flex cursor-pointer items-center {disabled ? 'cursor-not-allowed opacity-60' : ''}">
 		<input type="checkbox" class="peer sr-only" checked={value === 1} {disabled} onchange={(e) => (value = e.currentTarget.checked ? 1 : 0)} />
 		<span class="h-6 w-11 rounded-full bg-stone-300 transition peer-checked:bg-emerald-600 peer-focus-visible:outline-2 peer-focus-visible:outline-emerald-600"></span>
-		<span class="absolute left-0.5 size-5 rounded-full bg-white shadow transition peer-checked:translate-x-5"></span>
+		<span class="absolute left-0.5 size-5 rounded-full bg-surface shadow transition peer-checked:translate-x-5"></span>
 	</label>
 {:else if kind === 'scope'}
 	<div class="inline-flex overflow-hidden rounded-lg border border-stone-300 text-xs {disabled ? 'opacity-60' : ''}">
 		{#each [0, 1, 2] as v (v)}
 			<button type="button" {disabled}
-				class="px-2.5 py-1 {value === v ? 'bg-stone-900 text-white' : 'bg-white text-stone-600 hover:bg-stone-50'} {disabled ? 'cursor-not-allowed' : ''}"
+				class="px-2.5 py-1 {value === v ? 'bg-stone-900 text-on-solid' : 'bg-surface text-stone-600 hover:bg-stone-50'} {disabled ? 'cursor-not-allowed' : ''}"
 				onclick={() => (value = v)}>{t(v === 0 ? 'kind.off' : v === 1 ? 'kind.own' : 'kind.all')}</button>
 		{/each}
 	</div>

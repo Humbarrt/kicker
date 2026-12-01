@@ -20,7 +20,7 @@
 </script>
 
 <svelte:element this={only ? 'a' : 'div'} href={only ? `/games/${only.game_id}` : undefined}
-	class="flex items-center gap-3 rounded-xl border px-3 py-2 {highlight || 'border-stone-200 bg-white'} {only ? 'hover:bg-stone-50' : ''}" data-testid="pairing" data-key={pairing.key}>
+	class="flex items-center gap-3 rounded-xl border px-3 py-2 {highlight || 'border-stone-200 bg-surface'} {only ? 'hover:bg-stone-50' : ''}" data-testid="pairing" data-key={pairing.key}>
 	<div class="min-w-0 flex-1 space-y-1">
 		{#if label}<p class="text-xs text-stone-500">{label}</p>{/if}
 		<Team entrant={pairing.a} {here} winner={done && pairing.winner === 'a'} loser={done && pairing.winner === 'b'} />

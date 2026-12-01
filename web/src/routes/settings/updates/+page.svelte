@@ -125,7 +125,7 @@
 			<section class="card space-y-2" data-testid="update-verify">
 				<ol class="flex flex-wrap gap-2 text-sm">
 					{#each steps as s (s)}
-						<li class="chip {s === 'verify' ? 'bg-stone-800 text-white' : 'bg-emerald-100 text-emerald-800'}">{t(('upd.step.' + s) as Key)}</li>
+						<li class="chip {s === 'verify' ? 'bg-stone-800 text-on-solid' : 'bg-emerald-100 text-emerald-800'}">{t(('upd.step.' + s) as Key)}</li>
 					{/each}
 				</ol>
 				<p class="muted text-sm">{t('upd.verifying')}</p>
@@ -155,7 +155,7 @@
 						{#each steps as s, i (s)}
 							{@const done = restarting || steps.indexOf(step as (typeof steps)[number]) > i}
 							{@const current = !restarting && step === s}
-							<li class="chip {done ? 'bg-emerald-100 text-emerald-800' : current ? 'bg-stone-800 text-white' : 'bg-stone-100 text-stone-500'}">
+							<li class="chip {done ? 'bg-emerald-100 text-emerald-800' : current ? 'bg-stone-800 text-on-solid' : 'bg-stone-100 text-stone-500'}">
 								{t(('upd.step.' + s) as Key)}
 							</li>
 						{/each}

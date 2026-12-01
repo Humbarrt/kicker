@@ -114,7 +114,7 @@
 				<span class="font-medium">{t('fw.updating', { version: j.to || j.file })}</span>
 				{#each fwSteps as s, i (s)}
 					{@const done = fwSteps.indexOf(j.step as (typeof fwSteps)[number]) > i}
-					<span class="chip {done ? 'bg-emerald-100 text-emerald-800' : j.step === s ? 'bg-stone-800 text-white' : 'bg-stone-100 text-stone-500'}">{t(('fw.step.' + s) as Key)}</span>
+					<span class="chip {done ? 'bg-emerald-100 text-emerald-800' : j.step === s ? 'bg-stone-800 text-on-solid' : 'bg-stone-100 text-stone-500'}">{t(('fw.step.' + s) as Key)}</span>
 				{/each}
 			</div>
 			<p class="muted mt-1">{t('fw.dont_unplug')}</p>

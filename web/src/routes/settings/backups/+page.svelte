@@ -150,7 +150,7 @@
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 class="h2 flex-1">{t('backup.my_backups')}</h2>
 				{#each [['all', 'backup.filter.all'], ['auto', 'backup.kind_name.auto'], ['manual', 'backup.kind_name.manual'], ['update', 'backup.filter.update'], ['uploaded', 'backup.kind_name.uploaded']] as [f, label] (f)}
-					<button class="chip {filter === f ? 'bg-stone-800 text-white' : 'bg-stone-100 text-stone-700'}" onclick={() => (filter = f as Filter)}>{t(label as Key)}</button>
+					<button class="chip {filter === f ? 'bg-stone-800 text-on-solid' : 'bg-stone-100 text-stone-700'}" onclick={() => (filter = f as Filter)}>{t(label as Key)}</button>
 				{/each}
 			</div>
 			{#if !shown.length}
@@ -187,7 +187,7 @@
 										<button class="grid size-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100" aria-label={t('backup.actions')}
 											onclick={() => (menu = menu === b.file ? null : b.file)} data-testid="backup-menu"><EllipsisVertical class="size-5" aria-hidden="true" /></button>
 										{#if menu === b.file}
-											<div class="absolute right-0 z-10 mt-1 w-48 rounded-xl border border-stone-200 bg-white py-1 text-left shadow-lg">
+											<div class="absolute right-0 z-10 mt-1 w-48 rounded-xl border border-stone-200 bg-surface py-1 text-left shadow-lg">
 												<button class="block w-full px-4 py-2 text-left hover:bg-stone-50" onclick={() => askRestore(b)} data-testid="backup-restore">{t('backup.restore_button')}</button>
 												{#each b.locations as id (id)}
 													<a class="block px-4 py-2 hover:bg-stone-50" href={api.backupFileUrl(b.file, id)} download onclick={() => (menu = null)}>
@@ -227,7 +227,7 @@
 </div>
 
 <!-- Restoring a backup from the list -->
-<dialog bind:this={dialog} class="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 text-left shadow-xl backdrop:bg-stone-900/40"
+<dialog bind:this={dialog} class="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 text-left shadow-xl backdrop:bg-black/40"
 	onclose={() => (restoring = null)} data-testid="restore-dialog">
 	{#if restoring}
 		<div class="space-y-3 p-5">

@@ -110,7 +110,7 @@
 			<div class="space-y-2">
 				<h4 class="text-xs font-semibold tracking-wide text-stone-500 uppercase">{t('device.commands')}</h4>
 				{#each commands as c (c.name)}
-					<div class="flex flex-wrap items-end gap-3 rounded-lg border border-stone-200 bg-white p-3" data-testid="device-command" data-command={c.name}>
+					<div class="flex flex-wrap items-end gap-3 rounded-lg border border-stone-200 bg-surface p-3" data-testid="device-command" data-command={c.name}>
 						{#if c.schema && cmdValues[c.name]}
 							{#each Object.entries(c.schema.properties ?? {}) as [name, p] (name)}
 								<div class="min-w-40 flex-1"><SchemaField {name} schema={p} bind:values={cmdValues[c.name]} required={c.schema.required?.includes(name) ?? false} /></div>

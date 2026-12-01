@@ -45,7 +45,7 @@
 </script>
 
 <dialog bind:this={dialog} onclose={() => (open = false)}
-	class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 shadow-xl backdrop:bg-stone-900/40">
+	class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 shadow-xl backdrop:bg-black/40">
 	<form class="space-y-4 p-6" onsubmit={assign}>
 		<h2 class="h2">{t('coins.assign_title', { uid })}</h2>
 		<label class="block"><span class="label">{t('coins.player')}</span>

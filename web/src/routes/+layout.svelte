@@ -9,6 +9,8 @@
 	import { live } from '#lib/live.svelte.ts';
 	import { t } from '#lib/i18n.svelte.ts';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
+	import ThemePicker from '#lib/components/ThemePicker.svelte';
+	import { theme } from '#lib/theme.svelte.ts';
 	import { settingsAttention, settingsTabs } from '#lib/settings.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -17,6 +19,7 @@
 	$effect(() => {
 		session.refresh();
 	});
+	$effect(() => theme.init());
 
 	// Side colors from the table settings (D17): the text-home / bg-away … utilities follow.
 	$effect(() => {
@@ -74,7 +77,7 @@
 	</div>
 {:else}
 	{#if !setup}
-		<header class="sticky top-0 z-30 border-b border-stone-200 bg-white/80 backdrop-blur">
+		<header class="sticky top-0 z-30 border-b border-stone-200 bg-surface/80 backdrop-blur">
 			<div class="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 md:gap-6">
 				<a href="/" class="flex items-center gap-2 font-semibold tracking-tight">
 					<img src={favicon} alt="" class="size-6" />
@@ -85,8 +88,8 @@
 					{#each nav.filter((n) => n.show) as n (n.href)}
 						{@const active = n.prefix ? page.url.pathname.startsWith(n.prefix) : page.url.pathname === n.href}
 						<a href={n.href}
-							class="rounded-lg px-3 py-1.5 {active ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100'}">{n.label}{#if n.prefix === '/settings' && attention}<span
-									class="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white" data-testid="settings-badge">{attention}</span>{/if}</a>
+							class="rounded-lg px-3 py-1.5 {active ? 'bg-stone-900 text-on-solid' : 'text-stone-600 hover:bg-stone-100'}">{n.label}{#if n.prefix === '/settings' && attention}<span
+									class="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-on-solid" data-testid="settings-badge">{attention}</span>{/if}</a>
 					{/each}
 				</nav>
 				<div class="hidden md:block">
@@ -104,8 +107,8 @@
 
 		{#if menu}
 			<div class="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label={t('nav.menu')}>
-				<button class="absolute inset-0 bg-stone-900/40" aria-label={t('app.close')} onclick={() => (menu = false)}></button>
-				<aside class="absolute inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
+				<button class="absolute inset-0 bg-black/40" aria-label={t('app.close')} onclick={() => (menu = false)}></button>
+				<aside class="absolute inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-xl">
 					<div class="flex items-center justify-between border-b border-stone-100 px-4 py-3">
 						{#if session.account}
 							<a href="/account" class="min-w-0">
@@ -120,17 +123,17 @@
 					<nav class="flex-1 space-y-1 overflow-y-auto p-3 text-sm">
 						{#each nav.filter((n) => n.show && n.prefix !== '/settings') as n (n.href)}
 							{@const active = n.prefix ? page.url.pathname.startsWith(n.prefix) : page.url.pathname === n.href}
-							<a href={n.href} class="block rounded-lg px-3 py-2 {active ? 'bg-stone-900 text-white' : 'hover:bg-stone-100'}">{n.label}</a>
+							<a href={n.href} class="block rounded-lg px-3 py-2 {active ? 'bg-stone-900 text-on-solid' : 'hover:bg-stone-100'}">{n.label}</a>
 						{/each}
 						{#if settings.length}
 							<p class="px-3 pt-4 pb-1 text-xs font-semibold tracking-wider text-stone-400 uppercase">{t('nav.settings')}</p>
 							{#each settings as n (n.href)}
-								<a href={n.href} class="block rounded-lg px-3 py-2 {page.url.pathname.startsWith(n.href) ? 'bg-stone-900 text-white' : 'hover:bg-stone-100'}">{n.label}{#if n.badge}<span
-										class="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">{n.badge}</span>{/if}</a>
+								<a href={n.href} class="block rounded-lg px-3 py-2 {page.url.pathname.startsWith(n.href) ? 'bg-stone-900 text-on-solid' : 'hover:bg-stone-100'}">{n.label}{#if n.badge}<span
+										class="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-on-solid">{n.badge}</span>{/if}</a>
 							{/each}
 						{/if}
 					</nav>
-					<div class="border-t border-stone-100 p-4"><LanguagePicker /></div>
+					<div class="flex flex-wrap gap-2 border-t border-stone-100 p-4"><LanguagePicker /><ThemePicker /></div>
 				</aside>
 			</div>
 		{/if}

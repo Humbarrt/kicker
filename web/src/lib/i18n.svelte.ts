@@ -26,6 +26,11 @@ const en = {
 	'nav.account': 'Account',
 	'nav.menu': 'Menu',
 
+	'theme.label': 'Appearance',
+	'theme.auto': 'Automatic',
+	'theme.light': 'Light',
+	'theme.dark': 'Dark',
+
 	'side.home': 'Home',
 	'side.away': 'Away',
 
@@ -1109,6 +1114,11 @@ const de: Partial<Record<Key, string>> = {
 	'nav.login': 'Anmelden',
 	'nav.account': 'Konto',
 	'nav.menu': 'Menü',
+
+	'theme.label': 'Darstellung',
+	'theme.auto': 'Automatisch',
+	'theme.light': 'Hell',
+	'theme.dark': 'Dunkel',
 
 	'side.home': 'Heim',
 	'side.away': 'Gast',

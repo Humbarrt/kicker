@@ -15,8 +15,8 @@
 		<span class="flex shrink-0 -space-x-1.5 {s === 'home' ? 'flex-row-reverse space-x-reverse' : ''}">
 			{#each seats as seat (seat.slot)}
 				{@const p = players.get(seat.player_id)}
-				{#if p}<span class="rounded-full ring-2 ring-white"><PlayerAvatar player={p} size={26} /></span>{:else}<span
-						class="grid size-[26px] place-items-center rounded-full bg-stone-200 text-xs text-stone-500 ring-2 ring-white">?</span>{/if}
+				{#if p}<span class="rounded-full ring-2 ring-surface"><PlayerAvatar player={p} size={26} /></span>{:else}<span
+						class="grid size-[26px] place-items-center rounded-full bg-stone-200 text-xs text-stone-500 ring-2 ring-surface">?</span>{/if}
 			{/each}
 		</span>
 		<span class="hidden min-w-0 truncate text-sm sm:inline {g.winner === s ? 'font-semibold' : 'text-stone-600'}">

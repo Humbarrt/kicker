@@ -70,7 +70,7 @@
 		<div class="mt-5 grid gap-4 md:grid-cols-2">
 			{#each [...sim.acceptors].sort((x, y) => (x.role === 'home' ? -1 : y.role === 'home' ? 1 : 0)) as a (a.uid)}
 				{@const full = inside(a.role).length >= a.cap}
-				<div class="rounded-xl border border-amber-200 bg-white/70 p-3">
+				<div class="rounded-xl border border-amber-200 bg-surface/70 p-3">
 					<div class="mb-2 flex items-center justify-between text-sm font-medium">
 						{t('sim.coins', { side: a.role ? tSide(a.role) : a.uid })}
 						<span class="chip">{inside(a.role).length}/{a.cap}{full ? ' · ' + t('sim.full') : ''}</span>

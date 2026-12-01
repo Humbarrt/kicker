@@ -7,7 +7,7 @@
 
 	let { history, start, label }: { history: HistoryPoint[]; start: number; label: string } = $props();
 
-	const color = '#2a78d6'; // validated series color (dataviz palette slot 1)
+	const color = 'var(--color-chart-1)'; // validated series color (dataviz slot 1, light and dark)
 	const height = 200;
 	const pad = { top: 12, right: 12, bottom: 22, left: 44 };
 	let width = $state(600);
@@ -44,21 +44,21 @@
 	<svg {width} {height} role="img" aria-label={label} class="block touch-none select-none"
 		onpointermove={move} onpointerdown={move} onpointerleave={() => (hover = null)}>
 		{#each ticks as v (v)}
-			<line x1={pad.left} x2={width - pad.right} y1={y(v)} y2={y(v)} stroke="#e7e5e4" stroke-width="1" />
+			<line x1={pad.left} x2={width - pad.right} y1={y(v)} y2={y(v)} style="stroke: var(--color-stone-200)" stroke-width="1" />
 			<text x={pad.left - 8} y={y(v)} dy="0.32em" text-anchor="end" class="fill-stone-500 text-[11px] tabular-nums">{v}</text>
 		{/each}
 		<text x={pad.left} y={height - 4} class="fill-stone-500 text-[11px]">{t('chart.start')}</text>
 		<text x={width - pad.right} y={height - 4} text-anchor="end" class="fill-stone-500 text-[11px]">{t('chart.games', { n: pts.length - 1 })}</text>
-		<path d={area} fill={color} fill-opacity="0.1" />
-		<path d={line} fill="none" stroke={color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-		<circle cx={x(pts.length - 1)} cy={y(pts[pts.length - 1].rating)} r="4" fill={color} stroke="white" stroke-width="2" />
+		<path d={area} style="fill: {color}" fill-opacity="0.1" />
+		<path d={line} fill="none" style="stroke: {color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+		<circle cx={x(pts.length - 1)} cy={y(pts[pts.length - 1].rating)} r="4" style="fill: {color}; stroke: var(--color-surface)" stroke-width="2" />
 		{#if hp && hover !== null}
-			<line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={height - pad.bottom} stroke="#a8a29e" stroke-width="1" />
-			<circle cx={x(hover)} cy={y(hp.rating)} r="4" fill={color} stroke="white" stroke-width="2" />
+			<line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={height - pad.bottom} style="stroke: var(--color-stone-400)" stroke-width="1" />
+			<circle cx={x(hover)} cy={y(hp.rating)} r="4" style="fill: {color}; stroke: var(--color-surface)" stroke-width="2" />
 		{/if}
 	</svg>
 	{#if hp && hover !== null}
-		<div class="pointer-events-none absolute top-0 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs shadow-sm"
+		<div class="pointer-events-none absolute top-0 rounded-lg border border-stone-200 bg-surface px-2.5 py-1.5 text-xs shadow-sm"
 			style="left: {Math.min(Math.max(x(hover) - 90, 0), width - 180)}px; width: 180px">
 			<div class="font-semibold tabular-nums">{Math.round(hp.rating)}</div>
 			<div class="text-stone-500">{hover === 0 ? t('chart.start') : dateTime(hp.at, i18n.lang)}</div>

@@ -111,7 +111,7 @@
 		<ul class="card space-y-1 p-2">
 			{#each groups as g (g.id)}
 				<li>
-					<button class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm {g.id === selected ? 'bg-stone-900 text-white' : 'hover:bg-stone-100'}"
+					<button class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm {g.id === selected ? 'bg-stone-900 text-on-solid' : 'hover:bg-stone-100'}"
 						onclick={() => select(g.id)}>
 						<span class="font-medium">{tGroup(g)}</span>
 						<span class="text-xs opacity-70">{g.builtin === 'anybody' ? '∗' : t('groups.members', { n: g.members })}</span>

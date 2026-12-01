@@ -55,7 +55,7 @@
 			<div class="inline-flex rounded-lg bg-stone-100 p-0.5 text-sm" role="tablist">
 				{#each [['code', t('reset.with_code')], ['key', t('reset.with_key')]] as [k, label] (k)}
 					<button type="button" role="tab" aria-selected={way === k} onclick={() => ((way = k as 'code' | 'key'), (secret = ''), (error = ''))}
-						class="rounded-md px-3 py-1 {way === k ? 'bg-white font-medium shadow-sm' : 'text-stone-600'}">{label}</button>
+						class="rounded-md px-3 py-1 {way === k ? 'bg-surface font-medium shadow-sm' : 'text-stone-600'}">{label}</button>
 				{/each}
 			</div>
 			<p class="muted text-sm">{way === 'code' ? t('reset.code_hint') : t('reset.key_hint')}</p>

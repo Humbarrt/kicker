@@ -200,7 +200,7 @@
 							<button class="grid size-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100" aria-label={t('repo.actions')}
 								onclick={() => (menu = menu === r.id ? null : r.id)} data-testid="repo-menu"><EllipsisVertical class="size-5" aria-hidden="true" /></button>
 							{#if menu === r.id}
-								<div class="absolute right-0 z-10 mt-1 w-48 rounded-xl border border-stone-200 bg-white py-1 text-left text-sm shadow-lg">
+								<div class="absolute right-0 z-10 mt-1 w-48 rounded-xl border border-stone-200 bg-surface py-1 text-left text-sm shadow-lg">
 									{#if r.homepage}
 										<a class="block px-4 py-2 hover:bg-stone-50" href={r.homepage} target="_blank" rel="noopener noreferrer" onclick={() => (menu = null)}>{t('repo.homepage')}</a>
 									{/if}
@@ -239,7 +239,7 @@
 </div>
 
 <!-- Adding a repository: read it, show it with the warning, then add -->
-<dialog bind:this={addDialog} class="m-auto w-[min(36rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 text-left shadow-xl backdrop:bg-stone-900/40" data-testid="repo-add-dialog">
+<dialog bind:this={addDialog} class="m-auto w-[min(36rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 text-left shadow-xl backdrop:bg-black/40" data-testid="repo-add-dialog">
 	<div class="space-y-4 p-5">
 		<h2 class="h2">{t('repo.add_title')}</h2>
 		{#if !preview}
@@ -282,7 +282,7 @@
 </dialog>
 
 <!-- Accepting a changed key -->
-<dialog bind:this={keyDialog} class="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 text-left shadow-xl backdrop:bg-stone-900/40" data-testid="repo-key-dialog">
+<dialog bind:this={keyDialog} class="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 text-left shadow-xl backdrop:bg-black/40" data-testid="repo-key-dialog">
 	{#if keyRepo}
 		<div class="space-y-3 p-5">
 			<h2 class="h2">{t('repo.key_title', { name: keyRepo.name })}</h2>

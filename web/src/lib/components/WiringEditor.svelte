@@ -142,7 +142,7 @@
 	}
 </script>
 
-<dialog bind:this={dialog} onclose={onclose} class="m-auto w-[min(44rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 text-left shadow-xl backdrop:bg-stone-900/40" data-testid="wiring-dialog">
+<dialog bind:this={dialog} onclose={onclose} class="m-auto w-[min(44rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 text-left shadow-xl backdrop:bg-black/40" data-testid="wiring-dialog">
 	<form class="space-y-4 p-5" onsubmit={save}>
 		<div>
 			<h2 class="h2">{t('wiring.title', { name: m.name })}</h2>

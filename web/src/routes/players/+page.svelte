@@ -49,7 +49,7 @@
 				<div class="inline-flex rounded-lg bg-stone-100 p-0.5 text-sm" role="tablist">
 					{#each ['solo', 'team'] as const as k (k)}
 						<button role="tab" aria-selected={key === k} onclick={() => (key = k)}
-							class="rounded-md px-3 py-1 {key === k ? 'bg-white font-medium shadow-sm' : 'text-stone-600'}"
+							class="rounded-md px-3 py-1 {key === k ? 'bg-surface font-medium shadow-sm' : 'text-stone-600'}"
 							>{t(k === 'solo' ? 'rating.solo' : 'rating.team')}</button>
 					{/each}
 				</div>

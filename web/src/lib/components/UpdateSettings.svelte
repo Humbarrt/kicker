@@ -31,7 +31,7 @@
 				<button role="switch" aria-checked={on} aria-label={t(title as Key)} data-testid="update-switch-{key}"
 					class="relative h-6 w-11 shrink-0 rounded-full transition {on ? 'bg-emerald-600' : 'bg-stone-300'}"
 					onclick={() => toggle(key as 'check' | 'auto')}>
-					<span class="absolute top-0.5 size-5 rounded-full bg-white shadow transition-all {on ? 'left-[1.375rem]' : 'left-0.5'}"></span>
+					<span class="absolute top-0.5 size-5 rounded-full bg-surface shadow transition-all {on ? 'left-[1.375rem]' : 'left-0.5'}"></span>
 				</button>
 			</li>
 		{/each}

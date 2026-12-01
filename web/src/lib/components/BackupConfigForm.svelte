@@ -88,7 +88,7 @@
 			{#if cfg.schedule === 'days'}
 				<div class="flex w-full flex-wrap justify-end gap-1">
 					{#each days as d (d)}
-						<button type="button" class="chip {cfg.days?.includes(d) ? 'bg-emerald-700 text-white' : 'bg-stone-100 text-stone-700'}" onclick={() => toggleDay(d)}>{dayName(d)}</button>
+						<button type="button" class="chip {cfg.days?.includes(d) ? 'bg-emerald-700 text-on-solid' : 'bg-stone-100 text-stone-700'}" onclick={() => toggleDay(d)}>{dayName(d)}</button>
 					{/each}
 				</div>
 			{/if}
@@ -164,7 +164,7 @@
 								l.enabled = !l.enabled;
 								save(0);
 							}}>
-							<span class="absolute top-0.5 size-5 rounded-full bg-white shadow transition-all {l.enabled ? 'left-[1.375rem]' : 'left-0.5'}"></span>
+							<span class="absolute top-0.5 size-5 rounded-full bg-surface shadow transition-all {l.enabled ? 'left-[1.375rem]' : 'left-0.5'}"></span>
 						</button>
 					</div>
 					{#if editing === l.id}

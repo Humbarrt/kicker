@@ -8,6 +8,7 @@
 	import { live } from '#lib/live.svelte.ts';
 	import { t, tErr, tGroup } from '#lib/i18n.svelte.ts';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
+	import ThemePicker from '#lib/components/ThemePicker.svelte';
 	import PlayerAvatar from '#lib/components/PlayerAvatar.svelte';
 	import PlayerEditor from '#lib/components/PlayerEditor.svelte';
 	import { tPlayer } from '#lib/i18n.svelte.ts';
@@ -95,7 +96,7 @@
 				<button class="btn" onclick={logout}>{t('account.logout')}</button>
 			</div>
 			{#if a.status === 'pending'}<p class="notice mt-4">{t('account.pending')}</p>{/if}
-			<div class="mt-4"><LanguagePicker /></div>
+			<div class="mt-4 flex flex-wrap gap-2"><LanguagePicker /><ThemePicker /></div>
 		</section>
 
 		{#if a.status === 'approved' && !a.must_change_password}

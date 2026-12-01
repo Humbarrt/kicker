@@ -65,7 +65,7 @@
 				</p>
 				<div class="mt-2 flex flex-wrap gap-2">
 					{#each stats?.keys.filter((k) => k.rank) ?? [] as k (k.key)}
-						<a href="/players" class="chip bg-stone-900 text-white" data-testid="rank-{k.key}"
+						<a href="/players" class="chip bg-stone-900 text-on-solid" data-testid="rank-{k.key}"
 							>{t('stats.rank_chip', { key: t(k.key === 'solo' ? 'rating.solo' : 'rating.team'), n: k.rank })}</a>
 					{/each}
 					{#if player.archived}<span class="chip">{t('players.archived')}</span>{/if}
@@ -108,7 +108,7 @@
 						<div class="inline-flex rounded-lg bg-stone-100 p-0.5 text-sm" role="tablist">
 							{#each stats.keys as k (k.key)}
 								<button role="tab" aria-selected={chart?.key === k.key} onclick={() => (chartKey = k.key)}
-									class="rounded-md px-3 py-1 {chart?.key === k.key ? 'bg-white font-medium shadow-sm' : 'text-stone-600'}"
+									class="rounded-md px-3 py-1 {chart?.key === k.key ? 'bg-surface font-medium shadow-sm' : 'text-stone-600'}"
 									>{t(k.key === 'solo' ? 'rating.solo' : 'rating.team')}</button>
 							{/each}
 						</div>

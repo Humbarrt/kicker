@@ -24,7 +24,7 @@
 		<span class="flex shrink-0 -space-x-2">
 			{#each entrant.players as id, i (i)}
 				{@const p = players.get(id)}
-				{#if p}<span class="rounded-full ring-2 ring-white {loser ? 'opacity-50' : ''}"><PlayerAvatar player={p} {size} /></span>{/if}
+				{#if p}<span class="rounded-full ring-2 ring-surface {loser ? 'opacity-50' : ''}"><PlayerAvatar player={p} {size} /></span>{/if}
 			{/each}
 		</span>
 		{#if link}

@@ -97,7 +97,7 @@
 </script>
 
 <dialog bind:this={dialog} onclose={() => (open = false)}
-	class="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 shadow-xl backdrop:bg-stone-900/40">
+	class="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl bg-surface p-0 shadow-xl backdrop:bg-black/40">
 	<form class="flex max-h-[85vh] flex-col" onsubmit={save}>
 		<div class="flex items-center gap-4 border-b border-stone-100 px-6 py-4">
 			<PlayerAvatar player={{ name: name || '?', color: color || '#a8a29e', avatar: current?.avatar, guest: current?.guest ?? false }} size={48} />

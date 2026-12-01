@@ -102,7 +102,7 @@
 	<div class="inline-flex flex-wrap justify-self-start rounded-lg bg-stone-100 p-0.5 text-sm" role="radiogroup" aria-label={label}>
 		{#each options as o (o.v)}
 			<button role="radio" aria-checked={(value ?? '') === o.v} disabled={o.disabled} onclick={() => set(o.v)}
-				class="rounded-md px-2.5 py-1 disabled:opacity-40 {(value ?? '') === o.v ? 'bg-white font-medium shadow-sm' : 'text-stone-600'}"
+				class="rounded-md px-2.5 py-1 disabled:opacity-40 {(value ?? '') === o.v ? 'bg-surface font-medium shadow-sm' : 'text-stone-600'}"
 				>{o.label}</button>
 		{/each}
 	</div>
@@ -110,7 +110,7 @@
 
 {#snippet filterHeader()}
 	{t('filter.title')}
-	{#if active}<span class="chip bg-stone-900 text-white">{active}</span>{/if}
+	{#if active}<span class="chip bg-stone-900 text-on-solid">{active}</span>{/if}
 	{#if active}
 		<button class="ml-auto text-sm font-normal text-stone-500 hover:text-stone-900"
 			onclick={(e) => (e.preventDefault(), goto('/games', { replace: true, reset: false }))}
@@ -177,7 +177,7 @@
 				{@const on = sel.flags.includes(f)}
 				<button aria-pressed={on} title={t(`filter.flag.${f}.hint` as Key)}
 					onclick={() => update({ flags: on ? sel.flags.filter((x) => x !== f) : [...sel.flags, f] })}
-					class="rounded-full border px-3 py-1 text-sm {on ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-200 text-stone-600 hover:border-stone-400'}"
+					class="rounded-full border px-3 py-1 text-sm {on ? 'border-stone-900 bg-stone-900 text-on-solid' : 'border-stone-200 text-stone-600 hover:border-stone-400'}"
 					>{t(`filter.flag.${f}` as Key)}</button>
 			{/each}
 		</div>
