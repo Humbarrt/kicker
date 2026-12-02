@@ -1,16 +1,18 @@
 <script lang="ts">
-	// The texts of the side displays (spec 12 §3.2): per language, an own text for any message;
-	// empty = the standard translation. Admins only.
-	import { api, type DisplayTexts } from '#lib/api/client.ts';
+	// The side displays (spec 12 §3): which scores they show (saved at once), and their texts per
+	// language – an own text for any message, empty = the standard translation. Admins only.
+	import { api, type DisplayLook, type DisplayTexts } from '#lib/api/client.ts';
 	import { i18n, t, tErr, type Key } from '#lib/i18n.svelte.ts';
 
 	let data = $state<DisplayTexts | null>(null);
+	let look = $state<DisplayLook | null>(null);
 	let lang = $state('');
 	let error = $state('');
 	let saved = $state(false);
 	let busy = $state(false);
 
 	$effect(() => {
+		api.displayLook().then((l) => (look = l)).catch((e) => (error = tErr(e)));
 		api.displayTexts()
 			.then((d) => {
 				data = d;
@@ -19,6 +21,16 @@
 			})
 			.catch((e) => (error = tErr(e)));
 	});
+
+	async function saveLook() {
+		if (!look) return;
+		error = '';
+		try {
+			look = await api.saveDisplayLook($state.snapshot(look));
+		} catch (err) {
+			error = tErr(err);
+		}
+	}
 
 	const tooLong = (v: string | undefined) => !!data && (v ?? '').trim().length > data.max_length;
 
@@ -44,13 +56,21 @@
 
 {#if data}
 	<form class="card space-y-4" onsubmit={save} data-testid="display-texts">
-		<div class="flex flex-wrap items-end justify-between gap-3">
+		<h2 class="h2">{t('dtexts.title')}</h2>
+		{#if look}
+			<label class="block"><span class="label">{t('dlook.score')}</span>
+				<select class="input w-auto" bind:value={look.score} onchange={saveLook} data-testid="dlook-score">
+					<option value="both">{t('dlook.score.both')}</option>
+					<option value="own">{t('dlook.score.own')}</option>
+				</select></label>
+		{/if}
+		<div class="flex flex-wrap items-end justify-between gap-3 border-t border-stone-100 pt-4">
 			<div>
-				<h2 class="h2">{t('dtexts.title')}</h2>
+				<h3 class="font-medium">{t('dtexts.texts')}</h3>
 				<p class="muted">{t('dtexts.hint')}</p>
 			</div>
 			<label class="flex items-center gap-2"><span class="label mb-0">{t('dtexts.language')}</span>
-				<select class="input w-auto" bind:value={lang}>
+				<select class="input w-auto" bind:value={lang} data-testid="dtexts-lang">
 					{#each data.languages as l (l)}<option value={l}>{t(('lang.' + l) as Key)}</option>{/each}
 				</select></label>
 		</div>

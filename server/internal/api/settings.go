@@ -65,6 +65,31 @@ func (o Options) settingsRoutes(api *gin.RouterGroup) {
 			}
 			c.JSON(http.StatusOK, v)
 		})
+		g.GET("/display-look", func(c *gin.Context) {
+			l, err := d.Look(c.Request.Context())
+			if err != nil {
+				engineError(c, err)
+				return
+			}
+			c.JSON(http.StatusOK, l)
+		})
+		g.PUT("/display-look", func(c *gin.Context) {
+			var in displays.Look
+			if err := c.ShouldBindJSON(&in); err != nil {
+				fail(c, http.StatusBadRequest, "invalid_input", err.Error())
+				return
+			}
+			if err := d.SetLook(c.Request.Context(), in); err != nil {
+				if errors.Is(err, displays.ErrInvalidTexts) {
+					fail(c, http.StatusBadRequest, "invalid_input", err.Error())
+					return
+				}
+				engineError(c, err)
+				return
+			}
+			o.audit(c, "display_look_changed", "", "score "+in.Score)
+			c.JSON(http.StatusOK, in)
+		})
 		g.PUT("/display-texts", func(c *gin.Context) {
 			var in struct {
 				Overrides displays.Overrides `json:"overrides"`

@@ -456,7 +456,7 @@ export type SimAcceptor = { uid: string; instance: string; role: string; cap: nu
 
 // What a simulated side display was sent (spec 12 §3.4).
 export type DisplayParams = { w: number; h: number; shape: 'rect' | 'round'; px?: 'mono' | 'rgb565'; img: number; anims: string[] };
-export type DisplayConfig = { team?: { name: string; col: string }; opp?: { name: string; col: string }; lang?: string; txt?: Record<string, string> };
+export type DisplayConfig = { team?: { name: string; col: string }; opp?: { name: string; col: string }; lang?: string; txt?: Record<string, string>; score?: 'both' | 'own' };
 export type DisplayState = {
 	ph: 'idle' | 'pregame' | 'playing' | 'paused' | 'finished';
 	s: [number, number];
@@ -474,7 +474,11 @@ export type SimDisplay = {
 	anim: string;
 	anims: number;
 	asleep: boolean;
+	pictures: string[];
 };
+
+// GET/PUT /api/settings/display-look: which scores the displays show.
+export type DisplayLook = { score: 'both' | 'own' };
 
 export type SimView = { modules: SimModule[]; acceptors: SimAcceptor[]; displays: SimDisplay[] };
 

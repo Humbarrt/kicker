@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => login(page, admin));
 test('side displays: texts, score and animations', async ({ page }) => {
 	await page.goto('/settings/table');
 	const form = page.getByTestId('display-texts');
-	await form.getByRole('combobox').selectOption('en');
+	await form.getByTestId('dtexts-lang').selectOption('en');
 	await form.getByTestId('dtext-waiting').fill('Insert coin!');
 	await form.getByRole('button', { name: 'Save' }).click();
 	await expect(form.getByRole('status')).toBeVisible();
@@ -27,6 +27,14 @@ test('side displays: texts, score and animations', async ({ page }) => {
 	await expect(home.getByTestId('sim-display-score')).toHaveText('0 : 1');
 	await expect(away).toContainText('goal_for');
 	await expect(home).toContainText('goal_against');
+
+	// which scores: saved at once, the displays get it with their config
+	await page.goto('/settings/table');
+	await page.getByTestId('dlook-score').selectOption('own');
+	await expect
+		.poll(async () => ((await (await page.request.get('/api/sim')).json()) as { displays: { config: { score?: string } }[] }).displays.map((d) => d.config.score))
+		.toEqual(['own', 'own']);
+	await page.getByTestId('dlook-score').selectOption('both');
 
 	await page.goto('/settings/table'); // back to the standard text
 	await page.getByTestId('dtext-waiting').fill('');

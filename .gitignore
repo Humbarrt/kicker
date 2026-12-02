@@ -21,3 +21,4 @@ server/internal/webui/dist/*
 # Playwright
 web/test-results/
 web/playwright-report/
+Claude outputs/

@@ -1,8 +1,13 @@
 package virtual
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"hash/crc32"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/Humbarrt/kicker/server/internal/protocol"
@@ -27,7 +32,13 @@ type Display struct {
 	anim     string
 	anims    int // animations received
 	onChange func()
+	pics     map[string][]byte // complete pictures, by hash
+	order    []string          // pics, oldest first
+	partial  map[string][]byte // pictures arriving in pieces
 }
+
+// maxPictures is how many pictures a simulated display keeps (like the flash cache, spec 12 §5).
+const maxPictures = 32
 
 // NewDisplay makes a simulated display with these params; anims nil = all standard animations.
 func NewDisplay(uid string, p protocol.DisplayParams) *Display {
@@ -37,7 +48,7 @@ func NewDisplay(uid string, p protocol.DisplayParams) *Display {
 	if p.Shape == "" {
 		p.Shape = "rect"
 	}
-	d := &Display{Params: p}
+	d := &Display{Params: p, pics: map[string][]byte{}, partial: map[string][]byte{}}
 	d.Module = &Module{
 		UID: uid, Manifest: "kicker/display", FWName: "kicker-display", FWVersion: "sim", Hardware: "virtual",
 		Caps: []Cap{{Instance: displayInstance, ID: "display", Version: 1, Params: p}},
@@ -54,7 +65,52 @@ func NewDisplay(uid string, p protocol.DisplayParams) *Display {
 			}
 			d.mu.Lock()
 			d.state = &st
+			var missing []string
+			for _, pl := range st.Pl {
+				if pl.Img != nil && d.pics[*pl.Img] == nil && !slices.Contains(missing, *pl.Img) {
+					missing = append(missing, *pl.Img)
+				}
+			}
 			d.mu.Unlock()
+			for _, h := range missing {
+				go func() { _ = d.Emit(displayInstance, "img_missing", protocol.DisplayImgMissing{H: h}) }()
+			}
+		case "img":
+			var piece protocol.DisplayImg
+			_ = json.Unmarshal(data, &piece)
+			raw, err := base64.StdEncoding.DecodeString(piece.Data)
+			size := d.Params.Img * d.Params.Img * 2
+			if err != nil || piece.O < 0 || piece.O+len(raw) > size {
+				return &protocol.Nack{Code: protocol.NackBadArgs, Msg: "bad piece"}
+			}
+			d.mu.Lock()
+			buf := d.partial[piece.H]
+			if buf == nil {
+				buf = make([]byte, size)
+				d.partial[piece.H] = buf
+			}
+			copy(buf[piece.O:], raw)
+			d.mu.Unlock()
+			return nil
+		case "img_end":
+			var end protocol.DisplayImgEnd
+			_ = json.Unmarshal(data, &end)
+			d.mu.Lock()
+			buf := d.partial[end.H]
+			delete(d.partial, end.H)
+			ok := buf != nil && crc32.ChecksumIEEE(buf) == end.CRC32
+			if ok {
+				d.pics[end.H] = buf
+				d.order = append(d.order, end.H)
+				if len(d.order) > maxPictures {
+					delete(d.pics, d.order[0])
+					d.order = d.order[1:]
+				}
+			}
+			d.mu.Unlock()
+			if !ok {
+				return &protocol.Nack{Code: protocol.NackBadArgs, Msg: "picture incomplete or damaged"}
+			}
 		case "anim":
 			var a protocol.DisplayAnim
 			_ = json.Unmarshal(data, &a)
@@ -73,11 +129,6 @@ func NewDisplay(uid string, p protocol.DisplayParams) *Display {
 
 // Instance is the display's capability instance name.
 func (d *Display) Instance() string { return displayInstance }
-
-// SimDisplay is the default simulated display: a 128×64 monochrome screen (spec 12 §3.4).
-func SimDisplay(uid string) *Display {
-	return NewDisplay(uid, protocol.DisplayParams{W: 128, H: 64, Shape: "rect", Px: "mono", Img: 0})
-}
 
 // OnChange is called after every state or animation the display gets (not under a lock).
 func (d *Display) OnChange(f func()) {
@@ -113,10 +164,45 @@ func (d *Display) LastAnim() (name string, count int) {
 	return d.anim, d.anims
 }
 
+// Picture is a picture the display has (RGB565 big-endian), nil if it hasn't.
+func (d *Display) Picture(hash string) []byte {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.pics[hash])
+}
+
+// Pictures are the hashes of the pictures the display has, oldest first.
+func (d *Display) Pictures() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.order)
+}
+
 // DisplayConfig is the display config it has (merged from every cfg).
 func (d *Display) DisplayConfig() protocol.DisplayConfig {
 	var c protocol.DisplayConfig
 	raw, _ := json.Marshal(d.Config(displayInstance))
 	_ = json.Unmarshal(raw, &c)
 	return c
+}
+
+// ParseDisplay reads a simulated display's screen: "WIDTHxHEIGHT" (color, 64 px pictures) or
+// "WIDTHxHEIGHT:mono" (no pictures), e.g. "320x240" or "128x32:mono".
+func ParseDisplay(s string) (protocol.DisplayParams, error) {
+	size, format, _ := strings.Cut(s, ":")
+	ws, hs, ok := strings.Cut(size, "x")
+	w, werr := strconv.Atoi(ws)
+	h, herr := strconv.Atoi(hs)
+	if !ok || werr != nil || herr != nil || w < 16 || h < 16 || w > 2048 || h > 2048 {
+		return protocol.DisplayParams{}, fmt.Errorf("%q: want WIDTHxHEIGHT[:mono], e.g. 320x240", s)
+	}
+	p := protocol.DisplayParams{W: w, H: h, Shape: "rect", Px: "rgb565", Img: 64}
+	switch format {
+	case "", "rgb565":
+	case "mono":
+		p.Px, p.Img = "mono", 0
+	default:
+		return protocol.DisplayParams{}, fmt.Errorf("%q: unknown format %q (mono or rgb565)", s, format)
+	}
+	return p, nil
 }

@@ -169,6 +169,14 @@
             "null"
           ]
         },
+        "score": {
+          "description": "which scores to show; default both (spec 12 §3.1)",
+          "enum": [
+            "both",
+            "own"
+          ],
+          "type": "string"
+        },
         "team": {
           "description": "this side's display name and color",
           "properties": {

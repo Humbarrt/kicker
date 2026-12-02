@@ -74,7 +74,7 @@ type Options struct {
 	Wirings *wiring.Memory
 	// Displays drives the side displays (spec 12 §3); nil = no display texts routes.
 	Displays *displays.Service
-	Bus     *bus.Bus // nil = no SSE stream
+	Bus      *bus.Bus // nil = no SSE stream
 	// Done ends long-lived responses (SSE) when the server shuts down.
 	Done      <-chan struct{}
 	Heartbeat time.Duration // SSE keep-alive comment interval; default 15 s

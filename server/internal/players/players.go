@@ -74,6 +74,9 @@ type Options struct {
 	Auth     *auth.Service // for the audit log
 	MediaDir string        // pictures go to MediaDir/avatars
 	Logger   *slog.Logger
+	// OnChange is called after a player's name, color or picture changed (the side displays
+	// show them). It must not block.
+	OnChange func(id int64)
 }
 
 // Service is the players service.
@@ -82,6 +85,7 @@ type Service struct {
 	auth *auth.Service
 	dir  string
 	log  *slog.Logger
+	opts Options
 }
 
 // New returns the service and creates the picture folder.
@@ -93,7 +97,7 @@ func New(opts Options) (*Service, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
-	return &Service{st: opts.Store, auth: opts.Auth, dir: dir, log: opts.Logger.With("component", "players")}, nil
+	return &Service{st: opts.Store, auth: opts.Auth, dir: dir, log: opts.Logger.With("component", "players"), opts: opts}, nil
 }
 
 func (s *Service) audit(ctx context.Context, by Actor, action, target, details string) {
@@ -323,6 +327,7 @@ func (s *Service) Update(ctx context.Context, by Actor, id int64, ch Change) (Pl
 			return Player{}, err
 		}
 		s.audit(ctx, by, "player_changed", old.Name, strings.Join(changes, ", "))
+		s.changed(id)
 	}
 	return s.Get(ctx, id)
 }
@@ -352,7 +357,14 @@ func (s *Service) SetAvatar(ctx context.Context, by Actor, id int64, data []byte
 	}
 	s.gc(ctx, old.AvatarHash)
 	s.audit(ctx, by, "player_picture_changed", old.Name, map[bool]string{true: "removed", false: "uploaded"}[data == nil])
+	s.changed(id)
 	return s.Get(ctx, id)
+}
+
+func (s *Service) changed(id int64) {
+	if s.opts.OnChange != nil {
+		s.opts.OnChange(id)
+	}
 }
 
 // AvatarPath returns the file of a picture size, or "" for an invalid name.

@@ -32,6 +32,7 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 ### 3.0 Protocol addition
 - `display@1` params gain **`px`**: the pixel format, `mono` (1 bit) or `rgb565`. Optional, default `rgb565`, so the capability stays version 1 (no display module exists yet).
 - A `mono` display announces `img: 0`: it gets no pictures (players are shown by name or initial), and it ignores colors.
+- Config gains **`score`**: `both` (default: the own score first, then the opponent's) or `own` (only the own score). One setting for all displays (owner, 2026-12-02: not decided yet which looks better, so it's configurable): Settings → Table → Side displays, stored as `display_look`.
 
 ### 3.1 What is sent when (spec 02 §10, made exact)
 - The table keeps one **display view per side** (`engine.DisplayView`: phase, score from that side's point of view, players, clock, message key) and sends `state` to every display of that role **only when it changed** (spec 01: idempotent, full state).
@@ -67,9 +68,10 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 - A player's picture becomes a square `p.img`×`p.img` RGB565 image (a round display crops it to a circle itself), named by the first 8 hex digits of the sha256 of the converted bytes.
 - `state` carries the hash; a display without it answers `img_missing`, the server sends `img` pieces and `img_end` (spec 01). The server keeps the converted pictures in memory (LRU, 2 MB).
 - Players without a picture: `img: null`, the display shows a circle in the player's color with the initial.
+- **As built (task 2):** RGB565 **big-endian** (high byte first), row by row from the top left, the centred square scaled down with an area average, from the stored 128 px profile picture. Hash: the first 8 hex digits of the sha256 of the converted bytes. Only displays with `img > 0` and not `mono` get hashes. `img_missing` puts the picture on the display's list; its worker sends the pieces (600 bytes each, `img_end` with the CRC-32) after anything else it has to send. A picture that isn't cached any more is skipped – the next `state` converts it again, and the display asks again. A changed name, color or picture sends every display its state again (`players` `OnChange`). The simulated display assembles the pieces, checks size and CRC (nack otherwise) and keeps 32 pictures; `/api/sim` lists them.
 
 ### 3.4 The virtual display (`--sim`)
-- `kicker serve --sim` adds two virtual displays (`sim-display-home`, `sim-display-away`): 128×64 `mono`, all animations, no pictures. `--sim-display 320x240` (or `--sim-display 128x32:mono`, …) chooses other sizes and formats, so any screen can be tried before buying it.
+- `kicker serve --sim` adds two virtual displays (`sim-display-home`, `sim-display-away`): 128×64 `mono`, all animations, no pictures. `--sim-display 320x240` (or `--sim-display 128x32:mono`, …) chooses another size and format for both, so any screen can be tried before buying it; color displays take 64 px pictures.
 - The virtual module stores the last config, texts, state and the pictures it has, answers `img_missing` like a real one, and publishes every command it gets on the SSE topic `sim_display` (with `--sim` only).
 - The simulator panel and the scoreboard page (dev builds) show both displays as canvases running the WASM core.
 

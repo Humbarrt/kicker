@@ -245,6 +245,7 @@ The milestone numbers are names, not positions: they stay the same so references
 - Rectangular screens of any size, monochrome first (128×64 OLED on an RP2040-Zero), then color (ST7789 on an RP2350); our own renderer, the same C++ compiled to WebAssembly for the simulator and the display lab. Tasks in spec 12 §7.
 - **Progress:**
   - Task 1 (engine and table) done: `engine.State.Display` and `engine.Animate`, package `displays` (config through the stored module config, state on change and after every announce, animations with the shutout fallback, workers per display), display texts with overrides (`/api/settings/display-texts`, Settings → Table), `display@1` `px`, two simulated 128×64 mono displays; scenario `15-displays.txt`, `displays` tests, e2e `12-displays.spec.ts`.
+  - Task 2 (pictures) done: players' pictures as RGB565 big-endian at the size a color display asks for (area average, cached, 2 MB), `img_missing` → pieces and `img_end`; displays get their state again when a player changes; the simulated display takes pictures (`--sim-display WxH[:mono]`); config `score` (both / own, Settings → Table → Side displays); tests with the real module host.
 
 ### M4: Phones (last)
 - Tauri app: pairing (mDNS / URL / QR), pinned TLS client, accounts per kicker.

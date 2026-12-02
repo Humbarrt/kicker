@@ -35,9 +35,10 @@ type Settings interface {
 
 // Player is what a display shows of a player.
 type Player struct {
-	Name  string
-	Color string // #rrggbb
-	Guest bool   // the built-in guest: shown with the translated name
+	Name   string
+	Color  string // #rrggbb
+	Guest  bool   // the built-in guest: shown with the translated name
+	Avatar string // the profile picture's hash, "" = none
 }
 
 // Side is a side's display name and color (D17); an empty name is the translated default.
@@ -56,8 +57,10 @@ type Options struct {
 	Sides func() (home, away Side)
 	// Language is the kicker's language.
 	Language func() string
-	Logger   *slog.Logger
-	Now      func() time.Time
+	// Picture reads a stored profile picture (JPEG or PNG) by its hash; nil = no pictures.
+	Picture func(avatar string) ([]byte, error)
+	Logger  *slog.Logger
+	Now     func() time.Time
 	// Timeout for one command (the session retries within it). Default 3 s.
 	Timeout time.Duration
 }
@@ -72,7 +75,9 @@ type Service struct {
 	views [2]engine.DisplayView // home, away
 	on    bool                  // the table is awake: states are sent
 	texts Overrides             // nil until loaded
+	look  *Look                 // nil until loaded
 	inst  map[string]*display   // by uid/instance
+	pics  *pictures
 }
 
 // display is what one display instance was sent.
@@ -81,8 +86,10 @@ type display struct {
 	side          engine.Side
 	gen           uint64 // the module's generation the state was sent in
 	sent          *engine.DisplayView
-	anim          string // waiting to be sent
-	busy          bool   // a worker is sending
+	params        *protocol.DisplayParams
+	anim          string   // waiting to be sent
+	missing       []string // pictures the display asked for (img_missing)
+	busy          bool     // a worker is sending
 	failedAt      time.Time
 }
 
@@ -101,7 +108,7 @@ func New(opts Options) *Service {
 		opts.Language = func() string { return "en" }
 	}
 	return &Service{opts: opts, log: opts.Logger.With("component", "displays"), kick: make(chan struct{}, 1),
-		inst: map[string]*display{}}
+		inst: map[string]*display{}, pics: newPictures(opts.Picture)}
 }
 
 // SetViews is what each side's displays show now; on is false while the table sleeps. Called by
@@ -121,6 +128,26 @@ func (s *Service) Animate(a engine.Animate) {
 		if d.side == a.Side {
 			d.anim = a.Name
 		}
+	}
+	s.mu.Unlock()
+	s.Kick()
+}
+
+// ImageMissing is a display's img_missing: it gets the picture in pieces (spec 01 §10).
+func (s *Service) ImageMissing(uid, instance, hash string) {
+	s.mu.Lock()
+	if d := s.inst[uid+"/"+instance]; d != nil && !slices.Contains(d.missing, hash) {
+		d.missing = append(d.missing, hash)
+	}
+	s.mu.Unlock()
+	s.Kick()
+}
+
+// Refresh sends every display its state again: a player's name, color or picture changed.
+func (s *Service) Refresh() {
+	s.mu.Lock()
+	for _, d := range s.inst {
+		d.sent = nil
 	}
 	s.mu.Unlock()
 	s.Kick()
@@ -154,6 +181,8 @@ type job struct {
 	config json.RawMessage // nil = unchanged
 	anim   string
 	state  *engine.DisplayView // nil = unchanged
+	images []string            // pictures to send in pieces
+	params *protocol.DisplayParams
 	gen    uint64
 }
 
@@ -164,6 +193,10 @@ func (s *Service) reconcile(ctx context.Context) {
 		s.log.Error("loading the display texts", "err", err)
 	}
 	home, away := s.sides(lang)
+	look, err := s.Look(ctx)
+	if err != nil {
+		s.log.Error("loading the display settings", "err", err)
+	}
 	now := s.opts.Now()
 
 	seen := map[string]bool{}
@@ -178,7 +211,7 @@ func (s *Service) reconcile(ctx context.Context) {
 		if side == engine.Away {
 			team, opp = away, home
 		}
-		want := protocol.DisplayConfig{Team: &team, Opp: &opp, Lang: lang, Txt: texts(lang, o)}
+		want := protocol.DisplayConfig{Team: &team, Opp: &opp, Lang: lang, Txt: texts(lang, o), Score: look.Score}
 		var have protocol.DisplayConfig
 		_ = json.Unmarshal(in.Config, &have)
 
@@ -191,6 +224,7 @@ func (s *Service) reconcile(ctx context.Context) {
 		if d.side != side || d.gen != in.Gen {
 			d.side, d.gen, d.sent = side, in.Gen, nil // a new role or a new connection: send all again
 		}
+		d.params, _ = in.Params.(*protocol.DisplayParams)
 		if d.busy || (!d.failedAt.IsZero() && now.Sub(d.failedAt) < 4*time.Second) {
 			s.mu.Unlock()
 			continue
@@ -212,8 +246,9 @@ func (s *Service) reconcile(ctx context.Context) {
 		if !s.on {
 			j.anim = "" // asleep: nothing to animate
 		}
-		j.gen = d.gen
-		if j.config == nil && j.anim == "" && j.state == nil {
+		j.gen, j.params = d.gen, d.params
+		j.images, d.missing = d.missing, nil
+		if j.config == nil && j.anim == "" && j.state == nil && len(j.images) == 0 {
 			s.mu.Unlock()
 			continue
 		}
@@ -252,11 +287,16 @@ func (s *Service) work(ctx context.Context, key string, d *display, j job) {
 	}
 	if ok && j.state != nil {
 		cctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
-		if err := s.opts.Host.Send(cctx, d.uid, d.instance, "state", s.state(ctx, *j.state)); err != nil {
+		if err := s.opts.Host.Send(cctx, d.uid, d.instance, "state", s.state(ctx, *j.state, j.params)); err != nil {
 			s.log.Warn("display state", "display", key, "err", err)
 			ok = false
 		}
 		cancel()
+	}
+	for _, h := range j.images {
+		if ok {
+			ok = s.sendPicture(ctx, key, d, h)
+		}
 	}
 	s.mu.Lock()
 	d.busy = false
@@ -307,8 +347,40 @@ func (s *Service) sides(lang string) (home, away protocol.TeamInfo) {
 // unknownColor is an unknown coin's player.
 const unknownColor = "#808080"
 
+// sendPicture sends a picture in pieces; false if the display couldn't take it (tried again with
+// its next img_missing). A picture no longer cached is skipped: the display asks again after the
+// next state, which converts it again.
+func (s *Service) sendPicture(ctx context.Context, key string, d *display, hash string) bool {
+	data := s.pics.data(hash)
+	if data == nil {
+		s.log.Info("a display asked for a picture that isn't cached", "display", key, "picture", hash)
+		return true
+	}
+	pieces, end := Pieces(hash, data)
+	send := func(name string, v any) bool {
+		cctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
+		defer cancel()
+		if err := s.opts.Host.Send(cctx, d.uid, d.instance, name, v); err != nil {
+			s.log.Warn("display picture", "display", key, "picture", hash, "err", err)
+			return false
+		}
+		return true
+	}
+	for _, p := range pieces {
+		if !send("img", p) {
+			return false
+		}
+	}
+	return send("img_end", end)
+}
+
+// wantsPictures: a color display that asked for pictures.
+func wantsPictures(p *protocol.DisplayParams) bool {
+	return p != nil && p.Img > 0 && p.Px != "mono"
+}
+
 // state is the display@1 state command for a view.
-func (s *Service) state(ctx context.Context, v engine.DisplayView) protocol.DisplayState {
+func (s *Service) state(ctx context.Context, v engine.DisplayView, params *protocol.DisplayParams) protocol.DisplayState {
 	lang := s.opts.Language()
 	st := protocol.DisplayState{Ph: v.Phase, S: v.Score, Pl: []protocol.DisplayPlayer{}, Msg: v.Msg}
 	for _, dp := range v.Players {
@@ -318,6 +390,13 @@ func (s *Service) state(ctx context.Context, v engine.DisplayView) protocol.Disp
 				pl.N, pl.Col = p.Name, p.Color
 				if p.Guest {
 					pl.N = word(lang, "guest")
+				}
+				if p.Avatar != "" && wantsPictures(params) {
+					if h, err := s.pics.get(ctx, p.Avatar, params.Img); err == nil {
+						pl.Img = &h
+					} else {
+						s.log.Warn("converting a picture for the displays", "player", dp.PlayerID, "err", err)
+					}
 				}
 			}
 		}

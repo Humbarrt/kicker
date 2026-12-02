@@ -215,6 +215,7 @@ One small screen showing one side's view.
 - **Role:** `home` / `away`. Several instances per role are allowed (mirrors).
 - **Params:**
   - `w`, `h`, `shape` (`rect`/`round`)
+  - `px` (optional): pixel format, `mono` or `rgb565` (default). Monochrome displays announce `img: 0` (spec 12 §3.0)
   - `img` (picture size in px, e.g. 64; 0 = no pictures)
   - `anims` (list of supported animation names)
 - **Config** (partial updates, see §4):
@@ -235,6 +236,7 @@ One small screen showing one side's view.
     | `no_server` | No server |
     | `sleeping` | Sleeping |
 
+  - `score` (optional): `both` (default: own score first, then the opponent's) or `own` (only the own score).
   - The module stores the last received texts in flash, so `no_server` can be shown in the right language even without a connection.
   - Server side: translations live in the server's language files, and users can override any text in the settings.
 - **Commands:**
@@ -266,7 +268,7 @@ One small screen showing one side's view.
   - `img_end` → `d:{h, crc32}`
 - **Events:**
   - `img_missing` → `d:{h}`. Sent when `state` references a picture the module doesn't have. The server then sends the `img` pieces and `img_end`.
-  - Pictures are RGB565, `img`×`img` px (64×64 = 8 KB ≈ 14 pieces). The module caches them by hash, removing the least recently used.
+  - Pictures are RGB565 big-endian (high byte first), row by row from the top left, `img`×`img` px (64×64 = 8 KB ≈ 14 pieces). The hash is the first 8 hex digits of the sha256 of these bytes; `crc32` is CRC-32 (IEEE) of all of them. The module caches them by hash, removing the least recently used.
 
 ### Third-party capabilities
 - Named `vendor.name/thing@N`. The module's repository ships their event/command/config schemas in its signed `release.json` (spec 11 §2).

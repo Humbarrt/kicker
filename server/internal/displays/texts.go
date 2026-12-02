@@ -43,8 +43,8 @@ const SettingTexts = "display_texts"
 // settings (spec 12 §5: measured by the display core); this only keeps it sane.
 const MaxTextLength = 40
 
-// ErrInvalidTexts: an unknown language or key, or a text too long.
-var ErrInvalidTexts = errors.New("invalid display texts")
+// ErrInvalidTexts: an unknown language or key, a text too long, an unknown look.
+var ErrInvalidTexts = errors.New("invalid display settings")
 
 // Overrides are admins' texts: language → key → text.
 type Overrides map[string]map[string]string

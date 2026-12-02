@@ -109,10 +109,11 @@ type TeamInfo struct {
 }
 
 type DisplayConfig struct {
-	Team *TeamInfo         `json:"team,omitempty" doc:"this side's display name and color"`
-	Opp  *TeamInfo         `json:"opp,omitempty" doc:"the other side's display name and color"`
-	Lang string            `json:"lang,omitempty"`
-	Txt  map[string]string `json:"txt,omitempty" doc:"translated texts, key → string"`
+	Team  *TeamInfo         `json:"team,omitempty" doc:"this side's display name and color"`
+	Opp   *TeamInfo         `json:"opp,omitempty" doc:"the other side's display name and color"`
+	Lang  string            `json:"lang,omitempty"`
+	Txt   map[string]string `json:"txt,omitempty" doc:"translated texts, key → string"`
+	Score string            `json:"score,omitempty" enum:"both|own" doc:"which scores to show; default both (spec 12 §3.1)"`
 }
 
 type DisplayPlayer struct {
@@ -142,6 +143,7 @@ type DisplayBrightness struct {
 	V int `json:"v" min:"0" max:"100"`
 }
 
+// Pictures are RGB565, big-endian (high byte first), row by row from the top left (spec 12 §3.3).
 type DisplayImg struct {
 	H    string `json:"h" doc:"picture hash"`
 	O    int    `json:"o" min:"0" doc:"byte offset"`

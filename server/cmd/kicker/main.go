@@ -116,6 +116,7 @@ func serve(args []string) error {
 	sim := fs.Bool("sim", false, "add virtual modules (simulator); real serial modules still work")
 	simThirdParty := fs.Bool("sim-third-party", false, "with --sim: also a simulated third-party LED strip (example/led-strip)")
 	simGeneric := fs.Bool("sim-generic", false, "with --sim: also a simulated module with the generic firmware (kicker/generic)")
+	simDisplay := fs.String("sim-display", "128x64:mono", "with --sim: the simulated side displays, WIDTHxHEIGHT[:mono] (color screens get 64 px pictures)")
 	noSerial := fs.Bool("no-serial", false, "don't scan serial ports for modules")
 	dev := fs.Bool("dev", false, "development mode (verbose logs, gin debug)")
 	usbRoot := fs.String("usb-root", "/media/kicker", "where USB drives are mounted (backup targets)")
@@ -193,7 +194,13 @@ func serve(args []string) error {
 		slog.Info("setup is not complete: open the web UI, or run `kicker admin create <username>`")
 	}
 
-	playerSvc, err := players.New(players.Options{Store: st, Auth: authSvc, MediaDir: filepath.Join(*dataDir, "media")})
+	var disp *displays.Service // the side displays (spec 12), made below
+	playerSvc, err := players.New(players.Options{Store: st, Auth: authSvc, MediaDir: filepath.Join(*dataDir, "media"),
+		OnChange: func(int64) {
+			if disp != nil {
+				disp.Refresh() // names, colors and pictures on the displays
+			}
+		}})
 	if err != nil {
 		return err
 	}
@@ -225,11 +232,18 @@ func serve(args []string) error {
 	var tourneys *tournaments.Service // the tournament on the table (spec 09 §8)
 	// the side displays (spec 12): made before the table, which tells them what to show; they
 	// reach the modules through the host made below
-	disp := displays.New(displays.Options{
+	disp = displays.New(displays.Options{
 		Host: lateHost{&host}, Settings: st,
 		Player: func(ctx context.Context, id int64) (displays.Player, bool) {
 			p, err := playerSvc.Get(ctx, id)
-			return displays.Player{Name: p.Name, Color: p.Color, Guest: p.Guest}, err == nil
+			return displays.Player{Name: p.Name, Color: p.Color, Guest: p.Guest, Avatar: p.Avatar}, err == nil
+		},
+		Picture: func(avatar string) ([]byte, error) {
+			path := playerSvc.AvatarPath(avatar, players.SizeSmall)
+			if path == "" {
+				return nil, fmt.Errorf("invalid picture %q", avatar)
+			}
+			return os.ReadFile(path)
 		},
 		Sides: func() (home, away displays.Side) {
 			s := tbl.Settings()
@@ -287,6 +301,9 @@ func serve(args []string) error {
 				events.Publish(api.TopicConsole, api.ConsoleLineOf(ev))
 			case modules.CapabilityEvent:
 				slog.Info("module event", "uid", ev.UID, "instance", ev.Instance, "role", ev.Role, "event", ev.Name, "adopted", ev.Adopted)
+				if d, ok := ev.Data.(*protocol.DisplayImgMissing); ok && ev.Capability == displays.Capability {
+					disp.ImageMissing(ev.UID, ev.Instance, d.H)
+				}
 				in, ok := table.InputFor(ev, func(uid string) int64 { return coinSvc.Resolve(ctx, uid) })
 				if ok {
 					tbl.Feed(in)
@@ -302,7 +319,11 @@ func serve(args []string) error {
 	var simulator api.Simulator
 	if *sim {
 		home, away := virtual.NewCoinAcceptor("sim-coins-home", 2), virtual.NewCoinAcceptor("sim-coins-away", 2)
-		dispHome, dispAway := virtual.SimDisplay("sim-display-home"), virtual.SimDisplay("sim-display-away")
+		dispParams, err := virtual.ParseDisplay(*simDisplay)
+		if err != nil {
+			return fmt.Errorf("--sim-display: %w", err)
+		}
+		dispHome, dispAway := virtual.NewDisplay("sim-display-home", dispParams), virtual.NewDisplay("sim-display-away", dispParams)
 		hostOpts.Virtual = []*virtual.Module{virtual.GoalSensorModule("sim-goal-sensor"), home.Module, away.Module,
 			dispHome.Module, dispAway.Module}
 		if *simThirdParty { // a module with a capability of its own (spec 11 §5)

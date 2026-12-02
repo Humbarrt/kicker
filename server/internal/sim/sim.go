@@ -148,6 +148,7 @@ type Display struct {
 	Anim     string                 `json:"anim"`  // the last animation
 	Anims    int                    `json:"anims"` // animations so far
 	Asleep   bool                   `json:"asleep"`
+	Pictures []string               `json:"pictures"` // the pictures it has, oldest first
 }
 
 // WithDisplays adds simulated displays.
@@ -162,7 +163,7 @@ func (s *Simulator) Displays() []Display {
 	for _, d := range s.displays {
 		name, n := d.LastAnim()
 		out = append(out, Display{UID: d.UID, Instance: d.Instance(), Params: d.Params, Config: d.DisplayConfig(),
-			State: d.State(), Anim: name, Anims: n, Asleep: d.Asleep()})
+			State: d.State(), Anim: name, Anims: n, Asleep: d.Asleep(), Pictures: append([]string{}, d.Pictures()...)})
 	}
 	return out
 }

@@ -248,6 +248,19 @@ func TestTexts(t *testing.T) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
+	// which scores: both by default, "own" on request
+	if l, _ := r.Look(ctx); l.Score != "both" {
+		t.Errorf("default look: %+v", l)
+	}
+	if err := r.SetLook(ctx, Look{Score: "own"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.settle(t); !has(got, `"score":"own"`) {
+		t.Errorf("the displays get the look: %v", got)
+	}
+	if err := r.SetLook(ctx, Look{Score: "theirs"}); !errors.Is(err, ErrInvalidTexts) {
+		t.Errorf("unknown look: %v", err)
+	}
 	if err := r.SetTexts(ctx, Overrides{}); err != nil {
 		t.Fatal(err)
 	}
