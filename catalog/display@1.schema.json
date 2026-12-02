@@ -228,6 +228,14 @@
           "minimum": 0,
           "type": "integer"
         },
+        "px": {
+          "description": "pixel format; default rgb565 (spec 12 §3.0)",
+          "enum": [
+            "mono",
+            "rgb565"
+          ],
+          "type": "string"
+        },
         "shape": {
           "enum": [
             "rect",

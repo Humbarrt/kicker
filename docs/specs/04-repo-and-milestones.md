@@ -241,9 +241,10 @@ The milestone numbers are names, not positions: they stay the same so references
   - Task 7 (wiring editor) done: host `Wiring`/`SetWiring` (reads the wiring on connect), `wiring.Memory` (remembered wiring, setting `module_wirings`), routes `GET/PUT /api/modules/:uid/wiring` and `…/restore` with the server-side check and audit; the editor on the modules page (pins by kind, pins in use greyed out, names checked while typing, options from the schema, restore) and "Not wired yet"; schema forms shared with the device panel (`schemaform.ts`, `SchemaField.svelte`); e2e `09-wiring.spec.ts` (`--sim-generic`).
   - Task 8 (guide, end to end) done: `docs/repositories.md` (naming, schemas, the firmware with `KickerModule` via `lib_deps`, signing, the GitHub Actions workflow, hosting the files yourself, what admins see) and `examples/repository` (an RGB LED strip: `platformio.ini` with `[kicker]` and two boards, its capability schema, firmware, `release.yml`; the simulated strip is this module and its schema is checked against the example's); Go e2e `server/e2e/repositories_test.go` with the real binary: the example published GitHub-style and a second repository by address, both on 127.0.0.1 – preview and add with the fingerprint, the strip's description and schema, a firmware offer and update of the simulated strip, a tampered release refused (the verified one stays), a key change waiting for an admin, the second repository's conflict (F1), wiring the generic module with a refused pin and restore. Open (owner, hardware): the generic firmware with a light gate on the bench rig.
 
-### M2: Side displays (after M8)
-- Display firmware on RP2350 + screen: state, animations (incl. variants), texts in flash, picture cache.
-- Engine: display state mapping (spec 02 §10), translations + side names (D17), virtual displays in the simulator.
+### M2: Side displays (spec 12)
+- Rectangular screens of any size, monochrome first (128×64 OLED on an RP2040-Zero), then color (ST7789 on an RP2350); our own renderer, the same C++ compiled to WebAssembly for the simulator and the display lab. Tasks in spec 12 §7.
+- **Progress:**
+  - Task 1 (engine and table) done: `engine.State.Display` and `engine.Animate`, package `displays` (config through the stored module config, state on change and after every announce, animations with the shutout fallback, workers per display), display texts with overrides (`/api/settings/display-texts`, Settings → Table), `display@1` `px`, two simulated 128×64 mono displays; scenario `15-displays.txt`, `displays` tests, e2e `12-displays.spec.ts`.
 
 ### M4: Phones (last)
 - Tauri app: pairing (mDNS / URL / QR), pinned TLS client, accounts per kicker.

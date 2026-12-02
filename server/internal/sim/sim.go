@@ -33,6 +33,7 @@ var ErrUnknown = errors.New("no such simulated module, instance or event")
 type Simulator struct {
 	mods      []*virtual.Module
 	acceptors []*virtual.CoinAcceptor
+	displays  []*virtual.Display
 }
 
 // New returns a simulator for the given virtual modules; coin acceptors among them get their
@@ -134,4 +135,34 @@ func (s *Simulator) Emit(uid, instance, event string) error {
 		}
 	}
 	return ErrUnknown
+}
+
+// Display is a simulated side display as the panel shows it: what it was sent (spec 12 §3.4).
+type Display struct {
+	UID      string                 `json:"uid"`
+	Instance string                 `json:"instance"`
+	Role     string                 `json:"role"` // filled in by the API from the module host
+	Params   protocol.DisplayParams `json:"params"`
+	Config   protocol.DisplayConfig `json:"config"`
+	State    *protocol.DisplayState `json:"state"` // null = nothing yet
+	Anim     string                 `json:"anim"`  // the last animation
+	Anims    int                    `json:"anims"` // animations so far
+	Asleep   bool                   `json:"asleep"`
+}
+
+// WithDisplays adds simulated displays.
+func (s *Simulator) WithDisplays(ds ...*virtual.Display) *Simulator {
+	s.displays = append(s.displays, ds...)
+	return s
+}
+
+// Displays lists the simulated displays with what they were sent.
+func (s *Simulator) Displays() []Display {
+	out := []Display{}
+	for _, d := range s.displays {
+		name, n := d.LastAnim()
+		out = append(out, Display{UID: d.UID, Instance: d.Instance(), Params: d.Params, Config: d.DisplayConfig(),
+			State: d.State(), Anim: name, Anims: n, Asleep: d.Asleep()})
+	}
+	return out
 }

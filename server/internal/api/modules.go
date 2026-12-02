@@ -39,12 +39,14 @@ type Simulator interface {
 	Acceptors() []sim.Acceptor
 	Insert(uid, coin string) error
 	PressButton(uid string) error
+	Displays() []sim.Display
 }
 
 // SimView is GET /api/sim.
 type SimView struct {
 	Modules   []sim.Module   `json:"modules"`
 	Acceptors []sim.Acceptor `json:"acceptors"`
+	Displays  []sim.Display  `json:"displays"`
 }
 
 // ConsoleLine is one module console line in the API and the "console" SSE event.
@@ -196,7 +198,7 @@ func (o Options) moduleRoutes(api *gin.RouterGroup) {
 func (o Options) simRoutes(api *gin.RouterGroup) {
 	g := api.Group("/sim")
 	g.GET("", func(c *gin.Context) {
-		v := SimView{Modules: o.Simulator.Modules(), Acceptors: o.Simulator.Acceptors()}
+		v := SimView{Modules: o.Simulator.Modules(), Acceptors: o.Simulator.Acceptors(), Displays: o.Simulator.Displays()}
 		if o.Modules != nil {
 			roles := map[[2]string]string{}
 			for _, m := range o.Modules.Modules() {
@@ -211,6 +213,9 @@ func (o Options) simRoutes(api *gin.RouterGroup) {
 			}
 			for i := range v.Acceptors {
 				v.Acceptors[i].Role = roles[[2]string{v.Acceptors[i].UID, v.Acceptors[i].Instance}]
+			}
+			for i := range v.Displays {
+				v.Displays[i].Role = roles[[2]string{v.Displays[i].UID, v.Displays[i].Instance}]
 			}
 		}
 		c.JSON(http.StatusOK, v)

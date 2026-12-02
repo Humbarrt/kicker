@@ -98,6 +98,7 @@ type DisplayParams struct {
 	W     int      `json:"w" min:"1"`
 	H     int      `json:"h" min:"1"`
 	Shape string   `json:"shape" enum:"rect|round"`
+	Px    string   `json:"px,omitempty" enum:"mono|rgb565" doc:"pixel format; default rgb565 (spec 12 §3.0)"`
 	Img   int      `json:"img" min:"0" doc:"picture size in px, 0 = no pictures"`
 	Anims []string `json:"anims" doc:"supported animation names"`
 }

@@ -115,6 +115,9 @@ type moduleState struct {
 	console     console
 	sess        *session.Session
 	recent      map[string][]RecentEvent // third-party instance → last events, newest first
+	// gen counts announces and returns online: what a module was sent before may be lost
+	// (Instances, e.g. a display's state).
+	gen uint64
 }
 
 type connState struct {
@@ -367,6 +370,7 @@ func (h *Host) onSessionEvent(c *connState, isVirtual bool, e session.Event) {
 		}
 		m.port, m.virtual, m.online, m.sess = c.port, isVirtual, true, c.sess
 		m.announce, m.caps = ev.Announce, ev.Caps
+		m.gen++
 		c.uid = uid
 		for _, ce := range c.pre {
 			ce.UID = uid
@@ -390,6 +394,9 @@ func (h *Host) onSessionEvent(c *connState, isVirtual bool, e session.Event) {
 		h.mu.Lock()
 		var sess *session.Session
 		if m := h.modules[c.uid]; m != nil && m.port == c.port {
+			if ev.Online && !m.online {
+				m.gen++
+			}
 			m.online = ev.Online
 			if _, adopted := h.adoptions[c.uid]; ev.Online && adopted && h.asleep {
 				sess = m.sess
@@ -833,6 +840,69 @@ func (h *Host) Command(ctx context.Context, capability, role, name string, data 
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Instance is a capability instance of an online module (Instances).
+type Instance struct {
+	UID      string
+	Instance string
+	Role     string // "" = none (or not adopted)
+	Adopted  bool
+	Params   any             // the decoded params (e.g. *protocol.DisplayParams), nil if none
+	Config   json.RawMessage // the stored config (adopted modules)
+	Gen      uint64          // changes when the module announces again or comes back online
+}
+
+// Instances lists the instances of a catalog capability (e.g. "display") on online modules.
+func (h *Host) Instances(capability string) []Instance {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []Instance
+	for uid, m := range h.modules {
+		if !m.online || m.sess == nil {
+			continue
+		}
+		ad, adopted := h.adoptions[uid]
+		for _, c := range m.caps {
+			if c.ID != capability || c.Catalog == nil {
+				continue
+			}
+			in := Instance{UID: uid, Instance: c.Instance, Adopted: adopted, Params: c.Params, Gen: m.gen}
+			if adopted {
+				in.Role, in.Config = ad.Roles[c.Instance], ad.Config[c.Instance]
+			}
+			out = append(out, in)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].UID != out[j].UID {
+			return out[i].UID < out[j].UID
+		}
+		return out[i].Instance < out[j].Instance
+	})
+	return out
+}
+
+// Send sends a catalog command to one instance of an online module and waits for its answer.
+func (h *Host) Send(ctx context.Context, uid, instance, name string, data any) error {
+	h.mu.Lock()
+	m := h.modules[uid]
+	var sess *session.Session
+	if m != nil && m.online {
+		sess = m.sess
+	}
+	h.mu.Unlock()
+	if sess == nil {
+		return fmt.Errorf("%w: %s", ErrNoTarget, uid)
+	}
+	res, err := sess.Cmd(ctx, instance, name, data)
+	if err != nil {
+		return err
+	}
+	if !res.OK {
+		return fmt.Errorf("%s %s: %s %s", uid, instance, res.Code, res.Msg)
+	}
+	return nil
 }
 
 // InstanceCommand sends a command to one instance of a third-party capability described by a

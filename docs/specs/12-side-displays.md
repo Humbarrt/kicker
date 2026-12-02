@@ -46,11 +46,17 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
   | draw | `draw` | `draw` |
   | golden goal starts | `golden_goal` | `golden_goal` |
   | kickoff | `kickoff` | `kickoff` |
-  | wake / sleep | `wake` / `sleep` (before the module's `sleep`) | same |
+  | wake / sleep | – (the display plays `wake` / `sleep` itself on the protocol's `wake` / `sleep`) | same |
 
   A display that doesn't list an animation in `p.anims` doesn't get it (and gets `win`/`lose` instead of the shutout ones).
 - Live corrections (+1/−1/undo) only send `state`, no animation.
 - **Config** (`team`, `opp`, `lang`, `txt`) is sent on adoption, on every (re)connect and when the table settings, the language or a text override change.
+
+- **As built (task 1):**
+  - `engine.State.Display(side, now)` is the view (phase, score from the side's point of view, players as ids or unknown coins, clock as an end time or time left, message key); `engine.Animate` effects come with the events of the game on the table (`flush`): `game_started` → kickoff, a goal from a sensor → goal for/against, `golden_goal`, `finished` → win/lose/draw or shutout. A goal that ends the game plays only the end. Scenario `15-displays.txt`.
+  - Package `displays`: the table hands it both views after every change (`OnDisplays`), the animations come as effects. For each adopted display with role home/away it keeps the config (`team`, `opp`, `lang`, `txt`) through the host's stored module config (so it is sent again on every reconnect), sends `state` only when the view changed or the module announced again (`modules.Instance.Gen`), and the newest animation – config first, then the animation, then the state; one worker per display, a failed display is tried again after 4 s. Missing shutout animations become win/lose; nothing is sent while the table sleeps. Players: the stored name and color, the guest and unknown coins (`?`, grey) translated.
+  - Texts: `GET/PUT /api/settings/display-texts` (admins, audit `display_texts_changed`), setting `display_texts`, at most 40 characters (the exact fit per display comes with task 5); Settings → Table → Display texts.
+  - `display@1` params `px` (catalog regenerated). `--sim` adds two 128×64 mono displays (`sim-display-home/away`); `/api/sim` lists what they were sent, and the simulator panel shows it as text until task 5 draws it. e2e `12-displays.spec.ts`.
 
 ### 3.2 Texts
 - The standard keys of spec 01 come from the server's translations (`display.*` in English and German).

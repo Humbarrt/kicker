@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Humbarrt/kicker/server/internal/displays"
 	"github.com/Humbarrt/kicker/server/internal/table"
 )
 
@@ -44,6 +45,9 @@ func (o Options) settingsRoutes(api *gin.RouterGroup) {
 		}
 		saved := t.Settings()
 		o.audit(c, "table_settings_changed", "", saved.String())
+		if o.Displays != nil {
+			o.Displays.Kick() // side names and colors
+		}
 		p, err := t.CurrentPreset(c.Request.Context())
 		if err != nil {
 			engineError(c, err)
@@ -51,6 +55,41 @@ func (o Options) settingsRoutes(api *gin.RouterGroup) {
 		}
 		c.JSON(http.StatusOK, TableSettingsView{Settings: saved, CurrentPresetID: p.ID})
 	})
+	if d := o.Displays; d != nil {
+		// the texts of the side displays (spec 12 §3.2)
+		g.GET("/display-texts", func(c *gin.Context) {
+			v, err := d.Texts(c.Request.Context())
+			if err != nil {
+				engineError(c, err)
+				return
+			}
+			c.JSON(http.StatusOK, v)
+		})
+		g.PUT("/display-texts", func(c *gin.Context) {
+			var in struct {
+				Overrides displays.Overrides `json:"overrides"`
+			}
+			if err := c.ShouldBindJSON(&in); err != nil {
+				fail(c, http.StatusBadRequest, "invalid_input", err.Error())
+				return
+			}
+			if err := d.SetTexts(c.Request.Context(), in.Overrides); err != nil {
+				if errors.Is(err, displays.ErrInvalidTexts) {
+					fail(c, http.StatusBadRequest, "invalid_input", err.Error())
+					return
+				}
+				engineError(c, err)
+				return
+			}
+			o.audit(c, "display_texts_changed", "", "")
+			v, err := d.Texts(c.Request.Context())
+			if err != nil {
+				engineError(c, err)
+				return
+			}
+			c.JSON(http.StatusOK, v)
+		})
+	}
 }
 
 // SettingsErrorView is a 400 for one invalid setting.

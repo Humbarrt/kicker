@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -30,6 +31,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/backup"
 	"github.com/Humbarrt/kicker/server/internal/bus"
 	"github.com/Humbarrt/kicker/server/internal/coins"
+	"github.com/Humbarrt/kicker/server/internal/displays"
 	"github.com/Humbarrt/kicker/server/internal/engine"
 	"github.com/Humbarrt/kicker/server/internal/firmware"
 	"github.com/Humbarrt/kicker/server/internal/jsonschema"
@@ -221,6 +223,20 @@ func serve(args []string) error {
 		tbl.Feed(engine.CoinAssigned{UID: uid, PlayerID: playerID})
 	}})
 	var tourneys *tournaments.Service // the tournament on the table (spec 09 §8)
+	// the side displays (spec 12): made before the table, which tells them what to show; they
+	// reach the modules through the host made below
+	disp := displays.New(displays.Options{
+		Host: lateHost{&host}, Settings: st,
+		Player: func(ctx context.Context, id int64) (displays.Player, bool) {
+			p, err := playerSvc.Get(ctx, id)
+			return displays.Player{Name: p.Name, Color: p.Color, Guest: p.Guest}, err == nil
+		},
+		Sides: func() (home, away displays.Side) {
+			s := tbl.Settings()
+			return displays.Side{Name: s.Home.Name, Color: s.Home.Color}, displays.Side{Name: s.Away.Name, Color: s.Away.Color}
+		},
+		Language: func() string { return ob.Status("").Language },
+	})
 	tbl = table.New(table.Options{
 		Store:  st,
 		Bus:    events,
@@ -229,8 +245,9 @@ func serve(args []string) error {
 			go projector.GameFinished(ctx, id)
 			tourneys.GameFinished(id, edited)
 		},
-		OnCheckIn: func(c engine.CheckIn) { tourneys.CheckIn(c) },
-		OnPhase:   func(from, to engine.Phase) { tourneys.Phase(from, to) },
+		OnCheckIn:  func(c engine.CheckIn) { tourneys.CheckIn(c) },
+		OnPhase:    func(from, to engine.Phase) { tourneys.Phase(from, to) },
+		OnDisplays: disp.SetViews,
 		OnEffect: func(e engine.Effect) {
 			switch e := e.(type) {
 			case engine.EjectCoins:
@@ -242,6 +259,8 @@ func serve(args []string) error {
 						slog.Warn("ejecting coins", "side", e.Side, "err", err)
 					}
 				}()
+			case engine.Animate:
+				disp.Animate(e)
 			case engine.Sleep:
 				host.SetAsleep(true)
 			case engine.WakeUp:
@@ -261,6 +280,7 @@ func serve(args []string) error {
 		OnEvent: func(e modules.Event) {
 			switch ev := e.(type) {
 			case modules.ModulesChanged:
+				disp.Kick() // a display came online, got a role, …
 				events.Publish(api.TopicModules, nil)
 				events.Publish(firmware.Topic, nil) // the offers depend on the connected modules
 			case modules.ConsoleEvent:
@@ -282,7 +302,9 @@ func serve(args []string) error {
 	var simulator api.Simulator
 	if *sim {
 		home, away := virtual.NewCoinAcceptor("sim-coins-home", 2), virtual.NewCoinAcceptor("sim-coins-away", 2)
-		hostOpts.Virtual = []*virtual.Module{virtual.GoalSensorModule("sim-goal-sensor"), home.Module, away.Module}
+		dispHome, dispAway := virtual.SimDisplay("sim-display-home"), virtual.SimDisplay("sim-display-away")
+		hostOpts.Virtual = []*virtual.Module{virtual.GoalSensorModule("sim-goal-sensor"), home.Module, away.Module,
+			dispHome.Module, dispAway.Module}
 		if *simThirdParty { // a module with a capability of its own (spec 11 §5)
 			hostOpts.Virtual = append(hostOpts.Virtual, virtual.LEDStripModule("sim-led-strip"))
 		}
@@ -290,7 +312,7 @@ func serve(args []string) error {
 			hostOpts.Virtual = append(hostOpts.Virtual, virtual.GenericModule("sim-generic"))
 		}
 		hostOpts.AutoAdoptVirtual = true
-		simulator = simpkg.New(hostOpts.Virtual, home, away)
+		simulator = simpkg.New(hostOpts.Virtual, home, away).WithDisplays(dispHome, dispAway)
 	}
 	// third-party capabilities are checked against their repository's schema (spec 11 §5); the
 	// repositories service is made below
@@ -319,6 +341,7 @@ func serve(args []string) error {
 		return err
 	}
 	go func() { _ = host.Run(ctx) }()
+	go disp.Run(ctx)
 
 	// HTTPS with the kicker's own CA (spec 03 §9).
 	var ca *tlsca.Authority
@@ -409,6 +432,7 @@ func serve(args []string) error {
 		Firmware: firmwareSvc,
 		Repos:    repositories,
 		Wirings:  wirings,
+		Displays: disp,
 		Restart:  func() { requestRestart("") },
 		Sim:      *sim, ServerID: serverID, Name: name, DataDir: *dataDir, CA: caOpt, Auth: authSvc, Onboarding: ob,
 		Modules: host, Simulator: simulator, Table: tbl, Players: playerSvc, Coins: coinSvc, Ratings: st, History: st, Stats: stats.Reader{St: st, Cache: statsCache}, Presets: st, Tournaments: tourneys, Bus: events, Done: ctx.Done(),
@@ -477,4 +501,17 @@ func serve(args []string) error {
 	}
 	<-tableDone // the last events are saved before the database closes
 	return err
+}
+
+// lateHost is the module host for services made before it (the side displays).
+type lateHost struct{ h **modules.Host }
+
+func (l lateHost) Instances(capability string) []modules.Instance {
+	return (*l.h).Instances(capability)
+}
+func (l lateHost) Send(ctx context.Context, uid, instance, name string, data any) error {
+	return (*l.h).Send(ctx, uid, instance, name, data)
+}
+func (l lateHost) SetConfig(ctx context.Context, uid, instance string, partial json.RawMessage) error {
+	return (*l.h).SetConfig(ctx, uid, instance, partial)
 }

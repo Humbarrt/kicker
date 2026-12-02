@@ -454,7 +454,38 @@ export type PortView = { name: string; vid: string; pid: string; product: string
 
 export type SimAcceptor = { uid: string; instance: string; role: string; cap: number; coins: string[] };
 
-export type SimView = { modules: SimModule[]; acceptors: SimAcceptor[] };
+// What a simulated side display was sent (spec 12 §3.4).
+export type DisplayParams = { w: number; h: number; shape: 'rect' | 'round'; px?: 'mono' | 'rgb565'; img: number; anims: string[] };
+export type DisplayConfig = { team?: { name: string; col: string }; opp?: { name: string; col: string }; lang?: string; txt?: Record<string, string> };
+export type DisplayState = {
+	ph: 'idle' | 'pregame' | 'playing' | 'paused' | 'finished';
+	s: [number, number];
+	pl: { n: string; col: string; img: string | null }[];
+	clk?: { left_ms: number; run: boolean };
+	msg?: string;
+};
+export type SimDisplay = {
+	uid: string;
+	instance: string;
+	role: string;
+	params: DisplayParams;
+	config: DisplayConfig;
+	state: DisplayState | null;
+	anim: string;
+	anims: number;
+	asleep: boolean;
+};
+
+export type SimView = { modules: SimModule[]; acceptors: SimAcceptor[]; displays: SimDisplay[] };
+
+// GET/PUT /api/settings/display-texts (spec 12 §3.2): language → key → text.
+export type DisplayTexts = {
+	languages: string[];
+	keys: string[];
+	defaults: Record<string, Record<string, string>>;
+	overrides: Record<string, Record<string, string>>;
+	max_length: number;
+};
 
 export type Coin = {
 	uid: string;

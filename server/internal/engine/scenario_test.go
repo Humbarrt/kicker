@@ -61,6 +61,12 @@ import (
 //	expect roster home=7,9 away=_,_          the current game's roster, same notation
 //	expect written goal,player_left          event types persisted by the previous command
 //	expect eject home,away|none              coin eject effects of the previous command
+//
+// Side displays (spec 02 §10, spec 12 §3.1):
+//
+//	expect display home playing 3:2 msg=golden_goal players=7,? clock=4m55s/run|none
+//	expect display away off                  the table sleeps: the displays are off
+//	expect anim home:goal_for,away:goal_against|none   animations of the previous command
 var presets = map[string]Rules{
 	"long":     {WinScore: 10, WinBy: 2, MaxScore: 15, TimeTie: TimeTieGoldenGoal},
 	"short":    {WinScore: 6, WinBy: 1, MaxScore: 6, TimeTie: TimeTieGoldenGoal},
@@ -507,6 +513,67 @@ func (r *runner) expect(what string, args []string) {
 		}
 		if got != args[0] {
 			r.fail("%s game %s, want %s", what, got, args[0])
+		}
+	case "anim":
+		var got []string
+		for _, e := range r.last.Effects {
+			if a, ok := e.(Animate); ok {
+				got = append(got, string(a.Side)+":"+a.Name)
+			}
+		}
+		if s := strings.Join(got, ","); s != strings.ReplaceAll(args[0], "none", "") {
+			r.fail("anim %q, want %s", s, args[0])
+		}
+	case "display":
+		v, ok := r.state.Display(Side(args[0]), r.now)
+		if !ok {
+			if args[1] != "off" {
+				r.fail("display %s off, want %s", args[0], args[1])
+			}
+			return
+		}
+		if v.Phase != args[1] {
+			r.fail("display %s phase %s, want %s", args[0], v.Phase, args[1])
+		}
+		msg, players, clock := "none", "", "none"
+		if v.Msg != "" {
+			msg = v.Msg
+		}
+		var ps []string
+		for _, p := range v.Players {
+			if p.PlayerID == 0 {
+				ps = append(ps, "?")
+			} else {
+				ps = append(ps, fmt.Sprint(p.PlayerID))
+			}
+		}
+		players = strings.Join(ps, ",")
+		if c := v.Clock; c != nil {
+			state := "stop"
+			if c.Running {
+				state = "run"
+			}
+			clock = c.LeftAt(r.now).String() + "/" + state
+		}
+		for _, a := range args[2:] {
+			switch k, val, _ := strings.Cut(a, "="); k {
+			case "msg":
+				if msg != val {
+					r.fail("display %s msg %s, want %s", args[0], msg, val)
+				}
+			case "players":
+				if players != val {
+					r.fail("display %s players %q, want %s", args[0], players, val)
+				}
+			case "clock":
+				if clock != val {
+					r.fail("display %s clock %s, want %s", args[0], clock, val)
+				}
+			default:
+				if got := fmt.Sprintf("%d:%d", v.Score[0], v.Score[1]); got != a {
+					r.fail("display %s score %s, want %s", args[0], got, a)
+				}
+			}
 		}
 	case "power":
 		var got []string

@@ -16,6 +16,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/auth"
 	"github.com/Humbarrt/kicker/server/internal/bus"
 	"github.com/Humbarrt/kicker/server/internal/coins"
+	"github.com/Humbarrt/kicker/server/internal/displays"
 	"github.com/Humbarrt/kicker/server/internal/onboarding"
 	"github.com/Humbarrt/kicker/server/internal/players"
 	"github.com/Humbarrt/kicker/server/internal/tournaments"
@@ -71,6 +72,8 @@ type Options struct {
 	Repos *repos.Service
 	// Wirings remembers each generic module's wiring (spec 11 §6); nil = no remembering.
 	Wirings *wiring.Memory
+	// Displays drives the side displays (spec 12 §3); nil = no display texts routes.
+	Displays *displays.Service
 	Bus     *bus.Bus // nil = no SSE stream
 	// Done ends long-lived responses (SSE) when the server shuts down.
 	Done      <-chan struct{}

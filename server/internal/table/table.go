@@ -38,8 +38,11 @@ type Options struct {
 	// Both run on the table's goroutine: they must not block or call back into the table.
 	OnCheckIn func(engine.CheckIn)
 	OnPhase   func(from, to engine.Phase)
-	Logger    *slog.Logger
-	Now       func() time.Time // for tests; default time.Now
+	// OnDisplays gets what each side's displays show (spec 12 §3.1) after every change; on is
+	// false while the table sleeps. It runs on the table's goroutine and must not block.
+	OnDisplays func(home, away engine.DisplayView, on bool)
+	Logger     *slog.Logger
+	Now        func() time.Time // for tests; default time.Now
 }
 
 // Table is the running table. Create with New, then Run.
@@ -442,6 +445,11 @@ func (t *Table) publish(now time.Time) {
 	t.view.Store(&v)
 	if t.opts.Bus != nil {
 		t.opts.Bus.Publish(TopicTable, v)
+	}
+	if t.opts.OnDisplays != nil {
+		home, on := t.state.Display(engine.Home, now)
+		away, _ := t.state.Display(engine.Away, now)
+		t.opts.OnDisplays(home, away, on)
 	}
 }
 

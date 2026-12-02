@@ -1,6 +1,7 @@
 // API client. In the browser it uses fetch with the session cookie; the Tauri app will swap in
 // Rust-side calls with the pinned CA (spec 03 §10) behind the same functions.
 import type {
+	DisplayTexts,
 	Account,
 	AuditEntry,
 	ConsoleLine,
@@ -243,6 +244,8 @@ export const api = {
 	// settings (admin)
 	tableSettings: () => get<TableSettings>('/api/settings/table'),
 	saveTableSettings: (s: Partial<TableSettings>) => put<TableSettings>('/api/settings/table', s),
+	displayTexts: () => get<DisplayTexts>('/api/settings/display-texts'),
+	saveDisplayTexts: (overrides: DisplayTexts['overrides']) => put<DisplayTexts>('/api/settings/display-texts', { overrides }),
 
 	// simulator (--sim only)
 	sim: () => get<SimView>('/api/sim'),

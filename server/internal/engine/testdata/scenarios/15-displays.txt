@@ -1,0 +1,82 @@
+# What the side displays show and which animations they play (spec 02 §10, spec 12 §3.1).
+config first_ball=home pause=0s sleep=0s
+next official
+
+expect display home idle 0:0 msg=waiting players=
+coin home 04000007 player=7
+expect display home idle msg=waiting players=7
+expect display away idle msg=waiting players=
+coin away 04000099                       # an unknown coin
+expect display away pregame msg=unknown_coin players=?   # it outranks the kickoff countdown
+expect display home pregame msg=kickoff_in clock=5s/run
+assign 04000099 3
+expect display away pregame msg=kickoff_in players=3 clock=5s/run
+wait 2s
+expect display home pregame clock=3s/run
+wait 3s
+expect phase playing
+expect anim home:kickoff,away:kickoff
+expect display home playing 0:0 msg=none players=7 clock=none
+
+sensor away_goal                          # home scores
+expect anim home:goal_for,away:goal_against
+expect display home playing 1:0
+expect display away playing 0:1
+plus away                                 # a live correction: no animation
+expect anim none
+expect display away playing 1:1
+pause
+expect display home paused 1:1 msg=paused
+resume
+expect display home playing msg=none
+
+# A goal that ends the game plays the end, not the goal; the loser had 1: win / lose.
+sensor away_goal
+sensor away_goal
+sensor away_goal
+sensor away_goal
+expect anim home:win,away:lose
+expect display home finished 5:1 msg=winner
+expect display away finished 1:5 msg=none
+
+# A shutout.
+start official
+expect anim home:kickoff,away:kickoff
+sensor home_goal
+sensor home_goal
+sensor home_goal
+sensor home_goal
+sensor home_goal
+expect anim away:shutout_win,home:shutout_lose
+expect display away finished 5:0 msg=winner
+
+# Time limit: the game clock runs on the displays, golden goal on a tie, a draw.
+start timed
+expect display home playing clock=5m0s/run
+wait 100s
+expect display home playing clock=3m20s/run
+pause
+expect display away paused clock=3m20s/stop
+resume
+sensor away_goal
+sensor home_goal
+wait 200s
+expect anim home:golden_goal,away:golden_goal
+expect display home playing 1:1 msg=golden_goal clock=none
+sensor home_goal
+expect anim away:win,home:lose
+
+start win=10 by=1 limit=60s tie=draw
+wait 60s
+expect anim home:draw,away:draw
+expect display home finished 0:0 msg=draw
+expect display away finished msg=draw
+
+# Asleep: the displays are off.
+config sleep=3m
+wait 15s
+expect phase idle
+wait 3m
+expect phase sleeping
+expect display home off
+expect anim none

@@ -337,6 +337,7 @@ func (s *State) flush(r *Result) {
 		return
 	}
 	r.Writes = append(r.Writes, Write{Game: *s.Game.clone(), Create: s.created, Events: s.pending})
+	r.Effects = append(r.Effects, animations(s.Game, s.pending)...)
 	r.Changed = true
 	s.pending, s.created = nil, false
 }
