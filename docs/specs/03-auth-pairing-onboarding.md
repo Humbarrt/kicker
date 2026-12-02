@@ -111,6 +111,7 @@ Each permission has a kind: **on/off**, **scope** (off / own / all), or **days**
 - **Throttling** per IP address and per username:
   - after 5 failures, each further attempt is delayed exponentially (1 s, 2 s, 4 s, … up to 15 min)
   - a successful login resets the counter
+  - an attempt counts as a failure the moment it starts, before the password is checked, and a success takes it back. Attempts sent at the same time can't all be checked before the first has failed (2026-12-01, penetration test: 60 parallel guesses were all checked; now 5 are, the rest get 429). The same applies to reset codes, the recovery key, password confirmations and sign-ups.
 - Unknown usernames get the same error and take the same time as wrong passwords: a dummy hash is checked so the timing matches.
 - Login failures in bursts, approvals, group and permission changes, password resets, recovery key use and session revokes are written to `audit_log`, visible with `log.view` (IP addresses only with `log.ip`).
 
@@ -243,6 +244,7 @@ While `onboarding_done` is false:
 - Implemented so far: steps 1, 3 and 4 (M3); the others come with their milestones.
 
 ## 13. General API security
+- **Host names (DNS rebinding, 2026-12-01):** the kicker answers only to its own names – the ones on its certificate (§9: `kicker.local`, `localhost`, the host name plain and `.local`, `--tls-names`) – and to any IP address. Other `Host` headers get `421 Misdirected Request` with a hint. Without this, a web page whose domain is made to resolve to the kicker could run the setup wizard of a fresh kicker or read what Anybody may see (penetration test).
 - **CSRF:** for requests authenticated by cookie, every change (non-GET) also requires an `Origin` header matching the kicker itself. A foreign `Origin` is always refused. This comes on top of `SameSite=Strict`. Bearer-token requests (the app) aren't affected.
 - **Headers:**
   - a strict Content Security Policy (only the kicker itself as source)

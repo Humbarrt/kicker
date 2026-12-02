@@ -276,6 +276,28 @@ func TestThrottle(t *testing.T) {
 		t.Errorf("one audit entry per burst: %+v", log)
 	}
 
+	// attempts at the same time count before they are checked: only the first five get through
+	// (found by the M8 penetration test: 60 parallel guesses were all checked)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	checked := 0
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _, err := s.Login(ctx, LoginRequest{Username: "ben", Password: "wrong in parallel", IP: "10.0.0.9"})
+			if errors.Is(err, ErrInvalidCredentials) {
+				mu.Lock()
+				checked++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if checked != 5 {
+		t.Errorf("parallel attempts checked: %d, want 5", checked)
+	}
+
 	th2 := newThrottle()
 	now := time.Now()
 	for i := 0; i < 40; i++ {

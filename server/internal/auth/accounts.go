@@ -89,10 +89,9 @@ func (s *Service) SetRegistration(ctx context.Context, by Actor, r Registration)
 func (s *Service) SignUpAllowed(ip string) error {
 	now := s.now()
 	key := "signup:" + ip
-	if d := s.thr.wait(now, key); d > 0 {
+	if d, _ := s.thr.begin(now, key); d > 0 { // the sign-up is counted here
 		return &ThrottledError{RetryAfter: d}
 	}
-	s.thr.fail(now, key)
 	return nil
 }
 
@@ -223,11 +222,12 @@ func (s *Service) ResetPassword(ctx context.Context, username, code, password, i
 	now := s.now()
 	u := strings.ToLower(strings.TrimSpace(username))
 	keys := []string{"ip:" + ip, "reset:" + u}
-	if d := s.thr.wait(now, keys...); d > 0 {
+	d, burst := s.thr.begin(now, keys...)
+	if d > 0 {
 		return &ThrottledError{RetryAfter: d}
 	}
-	fail := func() error {
-		if s.thr.fail(now, keys...) {
+	fail := func() error { // the attempt was counted when it began
+		if burst {
 			s.audit(ctx, nil, ip, "reset_throttled", u, "5 wrong codes")
 		}
 		return ErrInvalidCode
@@ -248,7 +248,8 @@ func (s *Service) ResetPassword(ctx context.Context, username, code, password, i
 		return fail()
 	}
 	if err := CheckPassword(password); err != nil {
-		return err // the code stays valid: try again with a better password
+		s.thr.reset(keys...) // the code was right: not a failed attempt
+		return err           // the code stays valid: try again with a better password
 	}
 	h, err := s.hash(password)
 	if err != nil {
@@ -335,7 +336,8 @@ func (s *Service) Recover(ctx context.Context, username, key, password, ip strin
 	now := s.now()
 	u := strings.ToLower(strings.TrimSpace(username))
 	keys := []string{"ip:" + ip, "recovery"}
-	if d := s.thr.wait(now, keys...); d > 0 {
+	d, burst := s.thr.begin(now, keys...)
+	if d > 0 {
 		return "", &ThrottledError{RetryAfter: d}
 	}
 	hash, _, ok, err := s.st.RecoveryKey(ctx)
@@ -358,8 +360,8 @@ func (s *Service) Recover(ctx context.Context, username, key, password, ip strin
 		acct := s.accountOf(a)
 		isAdmin = acct.IsAdmin()
 	}
-	if !match || !isAdmin {
-		if s.thr.fail(now, keys...) {
+	if !match || !isAdmin { // counted when it began
+		if burst {
 			s.audit(ctx, nil, ip, "recovery_throttled", u, "5 failed attempts")
 		}
 		return "", ErrInvalidCredentials
@@ -389,7 +391,7 @@ func (s *Service) Recover(ctx context.Context, username, key, password, ip strin
 func (s *Service) VerifyPassword(ctx context.Context, id *Identity, password, ip string) error {
 	now := s.now()
 	keys := []string{"ip:" + ip, "user:" + id.Account.Username}
-	if d := s.thr.wait(now, keys...); d > 0 {
+	if d, _ := s.thr.begin(now, keys...); d > 0 {
 		return &ThrottledError{RetryAfter: d}
 	}
 	a, err := s.st.Account(ctx, id.Account.ID)
@@ -401,9 +403,9 @@ func (s *Service) VerifyPassword(ctx context.Context, id *Identity, password, ip
 		return err
 	}
 	if !ok {
-		s.thr.fail(now, keys...)
-		return ErrInvalidCredentials
+		return ErrInvalidCredentials // counted when it began
 	}
+	s.thr.reset(keys...)
 	return nil
 }
 

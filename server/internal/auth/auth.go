@@ -238,7 +238,8 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (string, Account,
 	now := s.now()
 	u := strings.ToLower(strings.TrimSpace(req.Username))
 	keys := []string{"ip:" + req.IP, "user:" + u}
-	if d := s.thr.wait(now, keys...); d > 0 {
+	d, burst := s.thr.begin(now, keys...)
+	if d > 0 {
 		return "", Account{}, &ThrottledError{RetryAfter: d}
 	}
 	if req.Kind != KindApp {
@@ -249,7 +250,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (string, Account,
 	if errors.Is(err, store.ErrNotFound) {
 		// Same work and the same answer as a wrong password (spec 03 §6).
 		_, _, _ = s.verify(req.Password, s.dummyHash())
-		return "", Account{}, s.loginFailed(ctx, now, req, u, keys)
+		return "", Account{}, s.loginFailed(ctx, req, u, burst)
 	} else if err != nil {
 		return "", Account{}, err
 	}
@@ -258,7 +259,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (string, Account,
 		return "", Account{}, err
 	}
 	if !ok {
-		return "", Account{}, s.loginFailed(ctx, now, req, u, keys)
+		return "", Account{}, s.loginFailed(ctx, req, u, burst)
 	}
 	s.thr.reset(keys...)
 	if a.Status == StatusDisabled {
@@ -281,8 +282,9 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (string, Account,
 	return token, s.accountOf(a), nil
 }
 
-func (s *Service) loginFailed(ctx context.Context, now time.Time, req LoginRequest, user string, keys []string) error {
-	if s.thr.fail(now, keys...) {
+// loginFailed: the attempt was already counted when it began.
+func (s *Service) loginFailed(ctx context.Context, req LoginRequest, user string, burst bool) error {
+	if burst {
 		s.audit(ctx, nil, req.IP, "login_throttled", user, "5 failed logins")
 	}
 	return ErrInvalidCredentials
@@ -414,7 +416,7 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 func (s *Service) ChangePassword(ctx context.Context, id *Identity, current, next, ip string) error {
 	now := s.now()
 	keys := []string{"ip:" + ip, "user:" + id.Account.Username}
-	if d := s.thr.wait(now, keys...); d > 0 {
+	if d, _ := s.thr.begin(now, keys...); d > 0 {
 		return &ThrottledError{RetryAfter: d}
 	}
 	a, err := s.st.Account(ctx, id.Account.ID)
@@ -426,9 +428,9 @@ func (s *Service) ChangePassword(ctx context.Context, id *Identity, current, nex
 		return err
 	}
 	if !ok {
-		s.thr.fail(now, keys...)
-		return ErrInvalidCredentials
+		return ErrInvalidCredentials // counted when it began
 	}
+	s.thr.reset(keys...)
 	if err := CheckPassword(next); err != nil {
 		return err
 	}

@@ -37,11 +37,33 @@ func (t *throttle) wait(now time.Time, keys ...string) time.Duration {
 	return d
 }
 
-// fail records a failure. It reports true when a key has just reached the delay threshold, which
-// is worth an audit log entry ("login failures in bursts").
+// begin starts an attempt: if a key still has to wait, it returns how long (and records
+// nothing). Otherwise it counts the attempt as a failure right away, before the password or code
+// is checked, so attempts sent at the same time can't all slip through before the first one has
+// failed. A success takes it back with reset. burst: a key has just reached the delay threshold,
+// worth an audit log entry once the attempt has failed ("login failures in bursts").
+func (t *throttle) begin(now time.Time, keys ...string) (wait time.Duration, burst bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, k := range keys {
+		if a := t.m[k]; a != nil && a.next.After(now) {
+			wait = max(wait, a.next.Sub(now))
+		}
+	}
+	if wait > 0 {
+		return wait, false
+	}
+	return 0, t.record(now, keys...)
+}
+
+// fail records a failure without an attempt (tests).
 func (t *throttle) fail(now time.Time, keys ...string) (burst bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.record(now, keys...)
+}
+
+func (t *throttle) record(now time.Time, keys ...string) (burst bool) {
 	t.gc(now)
 	for _, k := range keys {
 		a := t.m[k]

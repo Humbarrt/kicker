@@ -109,7 +109,7 @@ func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", ":8080", "HTTP listen address; with --tls-addr it only redirects to HTTPS and serves /ca.crt and /trust")
 	tlsAddr := fs.String("tls-addr", "", `HTTPS listen address, e.g. ":443" (spec 03 §9); "" = plain HTTP only (development)`)
-	tlsNames := fs.String("tls-names", "", "extra DNS names for the HTTPS certificate, comma-separated")
+	tlsNames := fs.String("tls-names", "", "extra DNS names the kicker answers to (and has on its HTTPS certificate), comma-separated")
 	dataDir := fs.String("data", "./data", "data folder (database, pictures, keys)")
 	sim := fs.Bool("sim", false, "add virtual modules (simulator); real serial modules still work")
 	simThirdParty := fs.Bool("sim-third-party", false, "with --sim: also a simulated third-party LED strip (example/led-strip)")
@@ -323,11 +323,11 @@ func serve(args []string) error {
 	// HTTPS with the kicker's own CA (spec 03 §9).
 	var ca *tlsca.Authority
 	var caOpt api.CA
+	var extra []string // more names the kicker answers to (and has on its certificate)
+	if *tlsNames != "" {
+		extra = strings.Split(*tlsNames, ",")
+	}
 	if *tlsAddr != "" {
-		var extra []string
-		if *tlsNames != "" {
-			extra = strings.Split(*tlsNames, ",")
-		}
 		if ca, err = tlsca.Open(tlsca.Options{Dir: *dataDir, Name: name, ExtraNames: extra}); err != nil {
 			return fmt.Errorf("certificates: %w", err)
 		}
@@ -413,13 +413,15 @@ func serve(args []string) error {
 		Sim:      *sim, ServerID: serverID, Name: name, DataDir: *dataDir, CA: caOpt, Auth: authSvc, Onboarding: ob,
 		Modules: host, Simulator: simulator, Table: tbl, Players: playerSvc, Coins: coinSvc, Ratings: st, History: st, Stats: stats.Reader{St: st, Cache: statsCache}, Presets: st, Tournaments: tourneys, Bus: events, Done: ctx.Done(),
 	})
-	srv := &http.Server{Addr: *addr, Handler: router, ReadHeaderTimeout: 10 * time.Second}
+	// Only the kicker's own names and IP addresses (DNS rebinding, see api.Hosts).
+	answers := api.NewHosts(tlsca.CurrentNames(extra).DNS)
+	srv := &http.Server{Addr: *addr, Handler: answers.Guard(router), ReadHeaderTimeout: 10 * time.Second}
 	var tlsSrv *http.Server
 	if ca != nil {
 		_, port, _ := net.SplitHostPort(*tlsAddr)
 		lang := func() string { return ob.Status("").Language }
-		srv.Handler = api.PlainHandler(ca, name, lang, port)
-		tlsSrv = &http.Server{Addr: *tlsAddr, Handler: router, TLSConfig: ca.TLSConfig(), ReadHeaderTimeout: 10 * time.Second}
+		srv.Handler = answers.Guard(api.PlainHandler(ca, name, lang, port))
+		tlsSrv = &http.Server{Addr: *tlsAddr, Handler: answers.Guard(router), TLSConfig: ca.TLSConfig(), ReadHeaderTimeout: 10 * time.Second}
 	}
 
 	errc := make(chan error, 2)
