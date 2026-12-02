@@ -1,0 +1,145 @@
+# Spec 12: Side displays (M2)
+
+Status: **Approved** (2026-12-02: owner's answers in §9 – rectangular screens of any size, monochrome first, then color). Builds on D12 (side displays), D13 (RP2350 for display modules), D17 (sides, names, language), spec 01 (`display@1`, §10), spec 02 §10 (what the displays show) and spec 04 §3 (development without hardware).
+
+## 1. Goals
+- Each side of the table has a small screen with the score, the side's players and its messages, and plays animations: goal, win, loss, shutout ("destruction"), golden goal, kickoff, wake, sleep.
+- **Everything can be built and judged without a screen.** The drawing code is the firmware's own, and the same code runs in the browser: what the simulator shows is, pixel for pixel, what the screen will show.
+- Designing a layout or an animation is quick: a "display lab" page shows every phase and animation with sample data, at every size, in every language.
+- **Any rectangular screen works**, small or large, monochrome or color: the software is published, and builders use whatever screen they have. Nothing is drawn for one fixed size; layouts adapt to the size (§4.2).
+- **Monochrome first:** M2 starts with small black-and-white screens (128×64 OLED), then adds color and makes use of more pixels.
+- The display stays a `display@1` module like any other: other builders can make their own display (another screen, an LED matrix) against the protocol.
+- **Where:** one display above each goal, where an analog score counter would be (spec 05: display location), in landscape.
+
+Not in M2: touch input, the TV scoreboard (already the web scoreboard page), displays in the table centre.
+
+## 2. How it fits together
+```
+engine (spec 02 §10) ──effects──▶ table ──state / anim / config──▶ display@1 instances (by role home/away)
+                                                                     │
+                           ┌─────────────────────────────────────────┴──────────────┐
+                           ▼                                                        ▼
+               real module: RP2350 + screen                       virtual module (--sim): records the
+               display core (C++) → framebuffer → SPI             commands, the browser runs the display
+                                                                  core compiled to WebAssembly
+```
+- **Display core** (`firmware/lib/KickerDisplay`): plain C++ without Arduino, like the protocol core. It holds the display's state (the last `state`, config, texts, pictures), runs the local countdown, picks animation variants and draws every frame into a framebuffer in the screen's pixel format (§4.1). Input: protocol commands and the time. Output: pixels.
+- **Firmware** (`firmware/modules/display`): `KickerModule` + the display core + a screen driver that pushes the framebuffer to the screen (I²C for small OLEDs, SPI with DMA for color screens; only what changed). Texts and pictures are cached in flash. One environment per supported screen; the screen type, size and pins are build settings.
+- **Browser:** the same core compiled with Emscripten to a small `.wasm` (no Arduino, no driver), drawing into a `<canvas>`. The virtual display module in the server forwards the commands it gets to the browser over SSE; the browser feeds them to the core.
+- **Native tests:** the core also builds for the PC (`pio test -e native`): snapshot tests render chosen states and animation frames to PNG and compare them with checked-in images.
+
+## 3. The server side
+### 3.0 Protocol addition
+- `display@1` params gain **`px`**: the pixel format, `mono` (1 bit) or `rgb565`. Optional, default `rgb565`, so the capability stays version 1 (no display module exists yet).
+- A `mono` display announces `img: 0`: it gets no pictures (players are shown by name or initial), and it ignores colors.
+
+### 3.1 What is sent when (spec 02 §10, made exact)
+- The table keeps one **display view per side** (`engine.DisplayView`: phase, score from that side's point of view, players, clock, message key) and sends `state` to every display of that role **only when it changed** (spec 01: idempotent, full state).
+- `msg` priority when several apply: `unknown_coin` > `return_ball` > `golden_goal` > `paused` > `kickoff_in` > `winner`/`draw` > `waiting`.
+- Animations (`anim`), sent once per event to every display of the side:
+
+  | Event | home | away |
+  |---|---|---|
+  | goal for home | `goal_for` | `goal_against` |
+  | game won by home, loser had 0 | `shutout_win` (falls back to `win`) | `shutout_lose` (falls back to `lose`) |
+  | game won by home | `win` | `lose` |
+  | draw | `draw` | `draw` |
+  | golden goal starts | `golden_goal` | `golden_goal` |
+  | kickoff | `kickoff` | `kickoff` |
+  | wake / sleep | `wake` / `sleep` (before the module's `sleep`) | same |
+
+  A display that doesn't list an animation in `p.anims` doesn't get it (and gets `win`/`lose` instead of the shutout ones).
+- Live corrections (+1/−1/undo) only send `state`, no animation.
+- **Config** (`team`, `opp`, `lang`, `txt`) is sent on adoption, on every (re)connect and when the table settings, the language or a text override change.
+
+### 3.2 Texts
+- The standard keys of spec 01 come from the server's translations (`display.*` in English and German).
+- **Overrides** in Settings → Table → Display texts: any key, per language. Empty = the translation.
+- Display texts are short: the settings page shows how long a text may be for the smallest connected display (measured by the display core, §5).
+
+### 3.3 Pictures
+- A player's picture becomes a square `p.img`×`p.img` RGB565 image (a round display crops it to a circle itself), named by the first 8 hex digits of the sha256 of the converted bytes.
+- `state` carries the hash; a display without it answers `img_missing`, the server sends `img` pieces and `img_end` (spec 01). The server keeps the converted pictures in memory (LRU, 2 MB).
+- Players without a picture: `img: null`, the display shows a circle in the player's color with the initial.
+
+### 3.4 The virtual display (`--sim`)
+- `kicker serve --sim` adds two virtual displays (`sim-display-home`, `sim-display-away`): 128×64 `mono`, all animations, no pictures. `--sim-display 320x240` (or `--sim-display 128x32:mono`, …) chooses other sizes and formats, so any screen can be tried before buying it.
+- The virtual module stores the last config, texts, state and the pictures it has, answers `img_missing` like a real one, and publishes every command it gets on the SSE topic `sim_display` (with `--sim` only).
+- The simulator panel and the scoreboard page (dev builds) show both displays as canvases running the WASM core.
+
+### 3.5 Display lab (`/lab/display`, admins, `--sim` or dev builds)
+- Pick size (presets for common screens plus any width × height), pixel format, language, side, phase, players (0–2, with and without pictures), score, clock, message; play every animation and every variant, slowed down or frame by frame.
+- Shows the frame time measured in the browser and the estimated time on an RP2350 (from the native benchmark, §6).
+
+## 4. Display core (C++)
+### 4.1 Drawing
+- **Pixel formats:** `mono` (1 bit per pixel: 128×64 = 1 KB) and `rgb565` (2 bytes: 320×240 = 150 KB). The drawing code is written once against a small canvas interface; each format implements it. Colors are given as roles – background, text, dim, accent (the side color), opponent – and a mono canvas maps them to on/off (dim becomes a dither pattern, accent becomes text).
+- Only what changed is pushed to the screen (dirty rows or pages).
+- Primitives: fill, rounded rectangle, circle/ring, line, images (RGB565 with an optional alpha mask; not on mono), text. On color screens edges are anti-aliased.
+- **Fonts:** bitmap fonts generated at build time from open fonts by a small generator, in many pixel sizes: anti-aliased (4-bit alpha) for color, crisp 1-bit for mono (a pixel font for the smallest sizes). Latin-1 + common extras (German, French, Spanish, Polish, Turkish letters); unknown characters show as `?`. A firmware only includes the sizes its screen needs.
+- Long names are shortened with "…"; messages wrap onto at most two lines.
+
+### 4.2 Layouts
+- One layout per phase, computed from `w`, `h` (and `shape`), never for one fixed size: the boxes come from the size, the font sizes are the largest that fit.
+- **Size classes** decide what is shown, since a 128×32 screen can't show what a 320×240 one can:
+
+  | Class | Example | Shows |
+  |---|---|---|
+  | tiny (height < 48) | 128×32 | score only; the message replaces it for a moment |
+  | small (< 100) | 128×64, 160×80 | score, message line, clock; player names in turns |
+  | medium (< 200) | 240×135, 320×170 | score, both players' names, message, clock |
+  | large | 320×240, 480×320 | adds pictures (color), side name, bigger effects |
+
+- Example, small 128×64 mono: "3 : 2" in large digits across the middle, the message or the clock on a line above, the current player's name below.
+- Example, large 320×240 color: score large in the middle (own score in the side color), the players as pictures with names below, message on a band above, clock below the score.
+- Side color and name come from `team`; the opponent's color from `opp`.
+- `idle` without players: side name and `waiting`. `no_server` (no connection for 10 s) and `sleeping` are drawn by the core too.
+
+### 4.3 Animations
+- An animation is a function of time (0…duration) that draws over or instead of the layout; the core runs one at a time, a new one replaces the running one, `state` changes during an animation apply when it ends.
+- Variants: several per name, picked at random but never the same twice in a row (spec 01).
+- Planned set for M2 (2–3 s each, 30 fps target): `goal_for` (2 variants: burst in the side color, the score flipping), `goal_against` (1: score flipping, dimmed), `win`/`lose`/`draw`, `shutout_win`/`shutout_lose` (the "destruction": the opponent's 0 cracks and falls apart), `golden_goal`, `kickoff` (3-2-1 countdown style), `wake`/`sleep` (fade).
+
+### 4.4 Time
+- The core gets the time from outside (`millis()` on the board, `performance.now()` in the browser, fixed steps in tests), so snapshot tests are deterministic. Random variant picks use a seeded generator.
+
+## 5. Firmware
+- **Reference hardware**, in steps:
+  1. **Monochrome:** a 0.96" or 1.3" **128×64 OLED** (SSD1306 or SH1106, I²C) on an **RP2040-Zero** – 1 KB of framebuffer fits easily.
+  2. **Color:** an **RP2350** board with an ST7789 screen (e.g. 320×240 or 320×170, SPI). Large color framebuffers need the RP2350's RAM (D13).
+  Other screens: a driver for each controller (SSD1306/SH1106, ST7789, ILI9341 first); the core doesn't care.
+- `firmware/modules/display`: `KickerModule` + `KickerDisplay` + the screen driver. Announces one `display@1` instance with `p` from the screen (`w`, `h`, `shape: rect`, `px`, `img` – 0 on mono, 64 on color –, `anims`).
+- Core 0 runs the protocol, core 1 draws and pushes frames.
+- **Flash:** the last texts and team config (so `no_server` is in the right language) and up to 32 pictures (LRU) in a LittleFS partition.
+- `brightness` command → backlight PWM; `sleep` → backlight off, drawing stops; `wake` → `wake` animation.
+- **Measuring texts** (used by §3.2): the core exports a `measure(text, font)` used by the server's settings page through the WASM build, so the length warning is exact.
+
+## 6. Tests
+- Core: native unit tests (layout boxes, text shortening, variant picks, countdown) and **snapshot tests**: a list of cases (phase × shape × players × language) rendered to PNG and compared with `firmware/lib/KickerDisplay/test/snapshots/*.png`. `make snapshots` rewrites them after an intended change, so the diff shows up in review.
+- A native benchmark renders every animation and reports the worst frame time (scaled to the RP2350 by a factor measured once on the board).
+- Server: engine scenarios with `expect display home playing 3:2 msg=golden_goal` and `expect anim away goal_against`; the virtual display in Go tests (img_missing flow, config on reconnect).
+- Browser: Playwright with `--sim`: a goal plays `goal_for`/`goal_against` on the two canvases and the score changes; the display lab renders every animation without errors.
+- On the bench (owner, with the screen): the M2 acceptance list (§8).
+
+## 7. Tasks
+1. Engine and table: `DisplayView` per side, `msg` priority, animation effects, config on (re)connect, text overrides; scenario tests.
+2. Pictures: RGB565 conversion, hashes, `img_missing` → pieces.
+3. Display core: canvas for `mono` and `rgb565`, primitives, font generator and fonts, layouts for every phase and size class – mono first –, native and snapshot tests.
+4. Animations with variants, benchmark.
+5. WASM build of the core; virtual display module and SSE topic; canvases in the simulator panel; display lab page; text length check in the settings.
+6. Firmware `firmware/modules/display`: the SSD1306/SH1106 driver on the RP2040-Zero first, then ST7789 on the RP2350; flash cache, brightness, sleep; CI builds.
+7. Docs (`docs/displays.md`: building a display, the core's API for own designs) and e2e tests.
+8. Bench test on the real screen (owner).
+
+## 8. Done when
+1. In `kicker serve --sim`, both virtual displays follow a whole game – waiting, kickoff countdown, goals with animations, golden goal, win and shutout, pause, sleep, wake.
+2. The display lab shows every phase and animation for 128×32 and 128×64 mono and 320×170 and 320×240 color, in English and German; color sizes show the players' pictures.
+3. The snapshot tests pass in CI; the benchmark stays under 33 ms per frame on the RP2350 estimate.
+4. On the bench (owner): the reference OLED (and later the color screen) shows the same as the browser, a goal animation starts within 100 ms of the beam break, and the display survives replugging and a server restart.
+
+## 9. Decisions (owner, 2026-12-02)
+- **A. Screens:** rectangular, size and resolution not fixed yet – the software must work with any (it's published for others too). Mounted above each goal, where an analog score counter would be. Reference hardware in steps (§5).
+- **B. Drawing library:** our own small renderer (§4). Approved.
+- **C. Look:** dark background, the side color as the accent, the score huge; bold, short animations. Approved, for rectangular screens.
+- **D. Monochrome first:** get it working on small black-and-white screens, then add color and make use of more pixels. Pictures 64 px on color screens, none on mono.
+- **E. Display text overrides** (§3.2): in M2. Approved.
