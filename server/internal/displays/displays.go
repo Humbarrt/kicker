@@ -71,13 +71,14 @@ type Service struct {
 	log  *slog.Logger
 	kick chan struct{}
 
-	mu    sync.Mutex
-	views [2]engine.DisplayView // home, away
-	on    bool                  // the table is awake: states are sent
-	texts Overrides             // nil until loaded
-	look  *Look                 // nil until loaded
-	inst  map[string]*display   // by uid/instance
-	pics  *pictures
+	mu      sync.Mutex
+	views   [2]engine.DisplayView // home, away
+	on      bool                  // the table is awake: states are sent
+	texts   Overrides             // nil until loaded
+	look    *Look                 // nil until loaded
+	lookOwn map[string]Look       // displays with an own look, by uid/instance
+	inst    map[string]*display   // by uid/instance
+	pics    *pictures
 }
 
 // display is what one display instance was sent.
@@ -193,9 +194,8 @@ func (s *Service) reconcile(ctx context.Context) {
 		s.log.Error("loading the display texts", "err", err)
 	}
 	home, away := s.sides(lang)
-	look, err := s.Look(ctx)
-	if err != nil {
-		s.log.Error("loading the display settings", "err", err)
+	if err := s.loadLooks(ctx); err != nil {
+		s.log.Error("loading the display looks", "err", err)
 	}
 	now := s.opts.Now()
 
@@ -211,7 +211,8 @@ func (s *Service) reconcile(ctx context.Context) {
 		if side == engine.Away {
 			team, opp = away, home
 		}
-		want := protocol.DisplayConfig{Team: &team, Opp: &opp, Lang: lang, Txt: texts(lang, o), Score: look.Score}
+		look, _, _ := s.LookOf(ctx, in.UID, in.Instance)
+		want := protocol.DisplayConfig{Team: &team, Opp: &opp, Lang: lang, Txt: texts(lang, o), Look: look.protocol()}
 		var have protocol.DisplayConfig
 		_ = json.Unmarshal(in.Config, &have)
 

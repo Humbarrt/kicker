@@ -248,18 +248,50 @@ func TestTexts(t *testing.T) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
-	// which scores: both by default, "own" on request
-	if l, _ := r.Look(ctx); l.Score != "both" {
+	// the look: the default, then one for all displays, then an own one for one display
+	if l, _ := r.Look(ctx); l.Score != "both" || l.Sep != " & " || len(l.Top) != 3 {
 		t.Errorf("default look: %+v", l)
 	}
-	if err := r.SetLook(ctx, Look{Score: "own"}); err != nil {
+	l := DefaultLook()
+	l.Score, l.Sep, l.Top = "own", " • ", []string{"players", "none"}
+	if err := r.SetLook(ctx, l); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.settle(t); !has(got, `"score":"own"`) {
+	if got := r.settle(t); !has(got, `"score":"own"`) || !has(got, `"sep":" • "`) || !has(got, `"top":["players","none"]`) {
 		t.Errorf("the displays get the look: %v", got)
 	}
-	if err := r.SetLook(ctx, Look{Score: "theirs"}); !errors.Is(err, ErrInvalidTexts) {
-		t.Errorf("unknown look: %v", err)
+	own := DefaultLook()
+	own.Font = "smooth"
+	if err := r.SetLookOf(ctx, "d", "screen", &own); err != nil {
+		t.Fatal(err)
+	}
+	if got, isOwn, _ := r.LookOf(ctx, "d", "screen"); !isOwn || got.Font != "smooth" {
+		t.Errorf("own look: %+v %v", got, isOwn)
+	}
+	if got, isOwn, _ := r.LookOf(ctx, "e", "screen"); isOwn || got.Score != "own" {
+		t.Errorf("the other display keeps the look of all: %+v %v", got, isOwn)
+	}
+	if got := r.settle(t); !has(got, `"font":"smooth"`) {
+		t.Errorf("the display gets its own look: %v", got)
+	}
+	if err := r.SetLookOf(ctx, "d", "screen", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, isOwn, _ := r.LookOf(ctx, "d", "screen"); isOwn {
+		t.Error("own look not removed")
+	}
+	for _, f := range []func(*Look){
+		func(l *Look) { l.Score = "theirs" }, func(l *Look) { l.Font = "comic" }, func(l *Look) { l.Sep = "------" },
+		func(l *Look) { l.TurnS = 0 }, func(l *Look) { l.Top = nil }, func(l *Look) { l.Bottom = []string{"ads"} },
+	} {
+		bad := DefaultLook()
+		f(&bad)
+		if err := r.SetLook(ctx, bad); !errors.Is(err, ErrInvalidTexts) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+		if err := r.SetLookOf(ctx, "d", "screen", &bad); !errors.Is(err, ErrInvalidTexts) {
+			t.Errorf("own %+v: %v", bad, err)
+		}
 	}
 	if err := r.SetTexts(ctx, Overrides{}); err != nil {
 		t.Fatal(err)

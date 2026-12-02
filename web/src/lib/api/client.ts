@@ -2,6 +2,7 @@
 // Rust-side calls with the pinned CA (spec 03 §10) behind the same functions.
 import type {
 	DisplayLook,
+	DisplayOwnLook,
 	DisplayTexts,
 	Account,
 	AuditEntry,
@@ -248,6 +249,10 @@ export const api = {
 	displayTexts: () => get<DisplayTexts>('/api/settings/display-texts'),
 	displayLook: () => get<DisplayLook>('/api/settings/display-look'),
 	saveDisplayLook: (l: DisplayLook) => put<DisplayLook>('/api/settings/display-look', l),
+	displayOwnLook: (uid: string, instance: string) => get<DisplayOwnLook>(`/api/settings/display-look/${enc(uid)}/${enc(instance)}`),
+	saveDisplayOwnLook: (uid: string, instance: string, l: DisplayLook) =>
+		put<DisplayOwnLook>(`/api/settings/display-look/${enc(uid)}/${enc(instance)}`, l),
+	removeDisplayOwnLook: (uid: string, instance: string) => del<DisplayOwnLook>(`/api/settings/display-look/${enc(uid)}/${enc(instance)}`),
 	saveDisplayTexts: (overrides: DisplayTexts['overrides']) => put<DisplayTexts>('/api/settings/display-texts', { overrides }),
 
 	// simulator (--sim only)

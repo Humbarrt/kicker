@@ -11,6 +11,7 @@
 	import { i18n, t, tErr, type Key } from '#lib/i18n.svelte.ts';
 	import ModuleConsole from '#lib/components/ModuleConsole.svelte';
 	import CapSettings from '#lib/components/CapSettings.svelte';
+	import DisplayOwnLook from '#lib/components/DisplayOwnLook.svelte';
 	import DevicePanel from '#lib/components/DevicePanel.svelte';
 	import WiringEditor from '#lib/components/WiringEditor.svelte';
 	import Cable from '@lucide/svelte/icons/cable';
@@ -271,14 +272,17 @@
 										{:else}
 											<span class="muted">{c.supported ? '—' : t('modules.unsupported')}</span>
 										{/if}
-										{#if m.adopted && c.supported && c.capability.startsWith('goal_sensor@')}
+										{#if m.adopted && c.supported && (c.capability.startsWith('goal_sensor@') || c.capability.startsWith('display@'))}
 											<button class="btn btn-sm" onclick={() => (settings[m.uid + '/' + c.instance] = !settings[m.uid + '/' + c.instance])}>{t('modules.settings')}</button>
 										{/if}
 										</div>
 									</td>
 								</tr>
 								{#if settings[m.uid + '/' + c.instance]}
-									<tr><td colspan="4" class="pb-3"><CapSettings uid={m.uid} cap={c} onsaved={load} /></td></tr>
+									<tr><td colspan="4" class="pb-3">
+										{#if c.capability.startsWith('display@')}<DisplayOwnLook uid={m.uid} instance={c.instance} />
+										{:else}<CapSettings uid={m.uid} cap={c} onsaved={load} />{/if}
+									</td></tr>
 								{/if}
 							{/each}
 						</tbody>

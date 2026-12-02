@@ -32,7 +32,19 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 ### 3.0 Protocol addition
 - `display@1` params gain **`px`**: the pixel format, `mono` (1 bit) or `rgb565`. Optional, default `rgb565`, so the capability stays version 1 (no display module exists yet).
 - A `mono` display announces `img: 0`: it gets no pictures (players are shown by name or initial), and it ignores colors.
-- Config gains **`score`**: `both` (default: the own score first, then the opponent's) or `own` (only the own score). One setting for all displays (owner, 2026-12-02: not decided yet which looks better, so it's configurable): Settings → Table → Side displays, stored as `display_look`.
+- Config gains **`look`**: how the display shows things. Every field is optional; a missing one keeps the display's default (owner, 2026-12-02: "there are so many variables on real displays that maybe we should just leave everything configurable"):
+
+  | Field | Values | Default |
+  |---|---|---|
+  | `font` | `pixel` (sharp Spleen bitmap font) or `smooth` (Inter SemiBold, rendered for the size) | `pixel` |
+  | `top`, `bottom` | what the line above / below the score shows, as a preference list of `msg`, `clock`, `team`, `players`, `none`: the first that has something to show wins (`clock` not before the game; `none` = an empty line) | `top` = msg, clock, team; `bottom` = players |
+  | `score` | `both` (own score first) or `own` | `both` |
+  | `alerts` | important messages (`ball_on_field`, `golden_goal`, …) on a filled `bar` or as `plain` text | `bar` |
+  | `names` | two players `together` (if they fit, else taking turns) or always `turns` | `together` |
+  | `sep` | between two names, up to 5 characters (`" & "`, `" • "`, `" - "`, …) | `" & "` |
+  | `turn_s` | seconds between things that take turns, 1–10 | 3 |
+
+  One look for all displays (Settings → Table → Side displays, setting `display_look`), and optionally an own one per display on its module card (setting `display_look_own`, by `uid/instance`; API `GET/PUT/DELETE /api/settings/display-look/{uid}/{instance}`).
 
 ### 3.1 What is sent when (spec 02 §10, made exact)
 - The table keeps one **display view per side** (`engine.DisplayView`: phase, score from that side's point of view, players, clock, message key) and sends `state` to every display of that role **only when it changed** (spec 01: idempotent, full state).
@@ -93,15 +105,17 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 
   | Class | Example | Shows |
   |---|---|---|
-  | tiny (height < 48) | 128×32 | score only; the message replaces it for a moment |
-  | small (< 100) | 128×64, 160×80 | score, message line, clock; player names in turns |
+  | tiny (height < 48) | 128×32 | score, taking turns with the first top choice (message, clock, …) |
+  | small (< 100) | 128×64, 160×80 | a top line, the score, a bottom line (what the lines show: the look, §3.0) |
   | medium (< 200) | 240×135, 320×170 | score, both players' names, message, clock |
   | large | 320×240, 480×320 | adds pictures (color), side name, bigger effects |
 
-- Example, small 128×64 mono: "3 : 2" in large digits across the middle, the message or the clock on a line above, the current player's name below.
+- Example, small 128×64 mono (default look): "3 : 2" in large digits across the middle, the message or the clock on a line above, the players' names below ("Anna & Ben", or taking turns if they don't fit).
 - Example, large 320×240 color: score large in the middle (own score in the side color), the players as pictures with names below, message on a band above, clock below the score.
 - Side color and name come from `team`; the opponent's color from `opp`.
 - `idle` without players: side name and `waiting`. `no_server` (no connection for 10 s) and `sleeping` are drawn by the core too.
+
+- **As built (task 3, mono):** `firmware/lib/KickerDisplay` (plain C++17 + ArduinoJson). `Canvas` with `MonoCanvas` (SSD1306 page format) and `Rgb565Canvas`; `tools/fontgen.py` generates `fonts.cpp` from Spleen 5×8–16×32 (pixel, with a made-up `•` where Spleen has none), Inter SemiBold at line heights 8–32 (smooth, 1-bit for mono) and Inter Bold tabular digits at 19 heights (OFL licences next to the fonts). `Display::config()` / `state()` / `render(now)`; tiny (< 48 px tall) and band layouts (top line, score, bottom line). Tests: `pio test -e native` – UTF-8 and fitting, every font fits its line, and 24 cases × 128×64 and 128×32 compared with PNG snapshots in `test/test_display/snapshots` (`KD_UPDATE_SNAPSHOTS=1` rewrites them). Color layouts and anti-aliased fonts follow with the color screens.
 
 ### 4.3 Animations
 - An animation is a function of time (0…duration) that draws over or instead of the layout; the core runs one at a time, a new one replaces the running one, `state` changes during an animation apply when it ends.
@@ -151,3 +165,4 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 - **C. Look:** dark background, the side color as the accent, the score huge; bold, short animations. Approved, for rectangular screens.
 - **D. Monochrome first:** get it working on small black-and-white screens, then add color and make use of more pixels. Pictures 64 px on color screens, none on mono.
 - **E. Display text overrides** (§3.2): in M2. Approved.
+- **F. Look options** (§3.0): font, what the lines show, scores, alerts, names, separator and turn time are configurable, for all displays and per display. Approved.

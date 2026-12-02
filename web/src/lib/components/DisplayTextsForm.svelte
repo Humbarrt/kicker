@@ -1,8 +1,9 @@
 <script lang="ts">
-	// The side displays (spec 12 §3): which scores they show (saved at once), and their texts per
+	// The side displays (spec 12 §3): their look (saved at once), and their texts per
 	// language – an own text for any message, empty = the standard translation. Admins only.
 	import { api, type DisplayLook, type DisplayTexts } from '#lib/api/client.ts';
 	import { i18n, t, tErr, type Key } from '#lib/i18n.svelte.ts';
+	import DisplayLookForm from '#lib/components/DisplayLookForm.svelte';
 
 	let data = $state<DisplayTexts | null>(null);
 	let look = $state<DisplayLook | null>(null);
@@ -58,11 +59,11 @@
 	<form class="card space-y-4" onsubmit={save} data-testid="display-texts">
 		<h2 class="h2">{t('dtexts.title')}</h2>
 		{#if look}
-			<label class="block"><span class="label">{t('dlook.score')}</span>
-				<select class="input w-auto" bind:value={look.score} onchange={saveLook} data-testid="dlook-score">
-					<option value="both">{t('dlook.score.both')}</option>
-					<option value="own">{t('dlook.score.own')}</option>
-				</select></label>
+			<div>
+				<h3 class="font-medium">{t('dlook.title')}</h3>
+				<p class="muted mb-3">{t('dlook.hint')}</p>
+				<DisplayLookForm bind:look onchange={saveLook} />
+			</div>
 		{/if}
 		<div class="flex flex-wrap items-end justify-between gap-3 border-t border-stone-100 pt-4">
 			<div>

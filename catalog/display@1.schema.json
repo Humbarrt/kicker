@@ -149,6 +149,71 @@
         "lang": {
           "type": "string"
         },
+        "look": {
+          "description": "how the display shows things (spec 12 §3.1)",
+          "properties": {
+            "alerts": {
+              "description": "important messages on a filled bar; default bar",
+              "enum": [
+                "bar",
+                "plain"
+              ],
+              "type": "string"
+            },
+            "bottom": {
+              "description": "the same for the bottom line",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "font": {
+              "description": "text font; default pixel",
+              "enum": [
+                "pixel",
+                "smooth"
+              ],
+              "type": "string"
+            },
+            "names": {
+              "description": "two names together (if they fit) or taking turns",
+              "enum": [
+                "together",
+                "turns"
+              ],
+              "type": "string"
+            },
+            "score": {
+              "description": "which scores; default both (own first)",
+              "enum": [
+                "both",
+                "own"
+              ],
+              "type": "string"
+            },
+            "sep": {
+              "description": "between two names; default ' \u0026 '",
+              "type": "string"
+            },
+            "top": {
+              "description": "what the top line shows, by preference: msg, clock, team, players, none",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "turn_s": {
+              "description": "seconds between things that take turns; default 3",
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "opp": {
           "description": "the other side's display name and color",
           "properties": {
@@ -168,14 +233,6 @@
             "object",
             "null"
           ]
-        },
-        "score": {
-          "description": "which scores to show; default both (spec 12 §3.1)",
-          "enum": [
-            "both",
-            "own"
-          ],
-          "type": "string"
         },
         "team": {
           "description": "this side's display name and color",

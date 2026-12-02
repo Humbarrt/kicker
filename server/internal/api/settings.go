@@ -87,8 +87,43 @@ func (o Options) settingsRoutes(api *gin.RouterGroup) {
 				engineError(c, err)
 				return
 			}
-			o.audit(c, "display_look_changed", "", "score "+in.Score)
+			o.audit(c, "display_look_changed", "", "")
 			c.JSON(http.StatusOK, in)
+		})
+		// a display's own look (its module card); without one it has the look of all displays
+		g.GET("/display-look/:uid/:instance", func(c *gin.Context) {
+			l, own, err := d.LookOf(c.Request.Context(), c.Param("uid"), c.Param("instance"))
+			if err != nil {
+				engineError(c, err)
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"look": l, "own": own})
+		})
+		g.PUT("/display-look/:uid/:instance", func(c *gin.Context) {
+			var in displays.Look
+			if err := c.ShouldBindJSON(&in); err != nil {
+				fail(c, http.StatusBadRequest, "invalid_input", err.Error())
+				return
+			}
+			if err := d.SetLookOf(c.Request.Context(), c.Param("uid"), c.Param("instance"), &in); err != nil {
+				if errors.Is(err, displays.ErrInvalidTexts) {
+					fail(c, http.StatusBadRequest, "invalid_input", err.Error())
+					return
+				}
+				engineError(c, err)
+				return
+			}
+			o.audit(c, "display_look_changed", c.Param("uid")+"/"+c.Param("instance"), "own")
+			c.JSON(http.StatusOK, gin.H{"look": in, "own": true})
+		})
+		g.DELETE("/display-look/:uid/:instance", func(c *gin.Context) {
+			if err := d.SetLookOf(c.Request.Context(), c.Param("uid"), c.Param("instance"), nil); err != nil {
+				engineError(c, err)
+				return
+			}
+			o.audit(c, "display_look_changed", c.Param("uid")+"/"+c.Param("instance"), "back to all")
+			l, _ := d.Look(c.Request.Context())
+			c.JSON(http.StatusOK, gin.H{"look": l, "own": false})
 		})
 		g.PUT("/display-texts", func(c *gin.Context) {
 			var in struct {

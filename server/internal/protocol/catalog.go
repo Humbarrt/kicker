@@ -109,11 +109,23 @@ type TeamInfo struct {
 }
 
 type DisplayConfig struct {
-	Team  *TeamInfo         `json:"team,omitempty" doc:"this side's display name and color"`
-	Opp   *TeamInfo         `json:"opp,omitempty" doc:"the other side's display name and color"`
-	Lang  string            `json:"lang,omitempty"`
-	Txt   map[string]string `json:"txt,omitempty" doc:"translated texts, key → string"`
-	Score string            `json:"score,omitempty" enum:"both|own" doc:"which scores to show; default both (spec 12 §3.1)"`
+	Team *TeamInfo         `json:"team,omitempty" doc:"this side's display name and color"`
+	Opp  *TeamInfo         `json:"opp,omitempty" doc:"the other side's display name and color"`
+	Lang string            `json:"lang,omitempty"`
+	Txt  map[string]string `json:"txt,omitempty" doc:"translated texts, key → string"`
+	Look *DisplayLook      `json:"look,omitempty" doc:"how the display shows things (spec 12 §3.1)"`
+}
+
+// DisplayLook is how a display shows things; a missing field keeps the display's default.
+type DisplayLook struct {
+	Font   string   `json:"font,omitempty" enum:"pixel|smooth" doc:"text font; default pixel"`
+	Top    []string `json:"top,omitempty" doc:"what the top line shows, by preference: msg, clock, team, players, none"`
+	Bottom []string `json:"bottom,omitempty" doc:"the same for the bottom line"`
+	Score  string   `json:"score,omitempty" enum:"both|own" doc:"which scores; default both (own first)"`
+	Alerts string   `json:"alerts,omitempty" enum:"bar|plain" doc:"important messages on a filled bar; default bar"`
+	Names  string   `json:"names,omitempty" enum:"together|turns" doc:"two names together (if they fit) or taking turns"`
+	Sep    string   `json:"sep,omitempty" doc:"between two names; default ' & '"`
+	TurnS  int      `json:"turn_s,omitempty" min:"1" max:"10" doc:"seconds between things that take turns; default 3"`
 }
 
 type DisplayPlayer struct {

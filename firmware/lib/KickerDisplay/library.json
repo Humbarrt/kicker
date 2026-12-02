@@ -1,0 +1,13 @@
+{
+  "name": "KickerDisplay",
+  "version": "0.1.0",
+  "description": "Draws a kicker side display (display@1, spec 12): layouts for any screen size, monochrome or RGB565. Plain C++, also runs on the PC and in the browser.",
+  "keywords": ["kicker", "foosball", "display", "oled", "framebuffer"],
+  "repository": { "type": "git", "url": "https://github.com/Humbarrt/kicker.git" },
+  "frameworks": ["arduino"],
+  "platforms": ["*"],
+  "build": { "srcDir": "src/kicker_display", "includeDir": "src/kicker_display" },
+  "dependencies": [
+    { "owner": "bblanchon", "name": "ArduinoJson", "version": "^7.0.0" }
+  ]
+}

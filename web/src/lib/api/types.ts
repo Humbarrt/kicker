@@ -456,7 +456,7 @@ export type SimAcceptor = { uid: string; instance: string; role: string; cap: nu
 
 // What a simulated side display was sent (spec 12 §3.4).
 export type DisplayParams = { w: number; h: number; shape: 'rect' | 'round'; px?: 'mono' | 'rgb565'; img: number; anims: string[] };
-export type DisplayConfig = { team?: { name: string; col: string }; opp?: { name: string; col: string }; lang?: string; txt?: Record<string, string>; score?: 'both' | 'own' };
+export type DisplayConfig = { team?: { name: string; col: string }; opp?: { name: string; col: string }; lang?: string; txt?: Record<string, string>; look?: Partial<DisplayLook> };
 export type DisplayState = {
 	ph: 'idle' | 'pregame' | 'playing' | 'paused' | 'finished';
 	s: [number, number];
@@ -477,8 +477,20 @@ export type SimDisplay = {
 	pictures: string[];
 };
 
-// GET/PUT /api/settings/display-look: which scores the displays show.
-export type DisplayLook = { score: 'both' | 'own' };
+// GET/PUT /api/settings/display-look (spec 12 §3.1): how the displays show things.
+export type DisplaySlot = 'msg' | 'clock' | 'team' | 'players' | 'none';
+export type DisplayLook = {
+	font: 'pixel' | 'smooth';
+	top: DisplaySlot[];
+	bottom: DisplaySlot[];
+	score: 'both' | 'own';
+	alerts: 'bar' | 'plain';
+	names: 'together' | 'turns';
+	sep: string;
+	turn_s: number;
+};
+// GET/PUT/DELETE /api/settings/display-look/{uid}/{instance}: a display's own look.
+export type DisplayOwnLook = { look: DisplayLook; own: boolean };
 
 export type SimView = { modules: SimModule[]; acceptors: SimAcceptor[]; displays: SimDisplay[] };
 
