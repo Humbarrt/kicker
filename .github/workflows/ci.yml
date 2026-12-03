@@ -76,10 +76,17 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('firmware/modules/*/platformio.ini') }}
+          key: pio-${{ hashFiles('firmware/modules/*/platformio.ini', 'firmware/lib/*/platformio.ini') }}
       - run: pip install platformio
       - name: library tests (native)
-        run: pio test -d firmware/lib/KickerModule -e native
+        run: |
+          pio test -d firmware/lib/KickerModule -e native
+          pio test -d firmware/lib/KickerDisplay -e native
+      - name: display core for the browser is up to date
+        run: |
+          pip install ziglang==0.17.1
+          firmware/lib/KickerDisplay/tools/build-wasm.sh
+          git diff --exit-code web/static/display/kicker-display.wasm || (echo "run make wasm and commit the file" && exit 1)
       - name: build all modules
         run: |
           for m in firmware/modules/*; do

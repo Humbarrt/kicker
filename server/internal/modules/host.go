@@ -1074,7 +1074,7 @@ func (h *Host) Modules() []ModuleInfo {
 			view := CapView{
 				Instance: c.Instance, Capability: c.Key(),
 				Supported: c.Supported, CanWake: c.CanWake, Roles: RolesFor(c.Catalog),
-				ThirdParty: c.ThirdParty,
+				ThirdParty: c.ThirdParty, Params: c.Params,
 			}
 			if c.ThirdParty {
 				view.Described = h.schema(c.Key()) != nil

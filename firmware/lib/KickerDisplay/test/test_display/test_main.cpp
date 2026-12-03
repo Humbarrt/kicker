@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <chrono>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -120,37 +121,170 @@ static std::string readFile(const std::string& path) {
 	return std::string(std::istreambuf_iterator<char>(f), {});
 }
 
+// compares the canvas with its snapshot (or rewrites it); false = differs
+static bool snapshot(MonoCanvas& canvas, const char* name) {
+	std::vector<uint8_t> png = encodePNG(canvas);
+	char path[256];
+	snprintf(path, sizeof path, "%s/mono_%dx%d_%s.png", snapshotDir().c_str(), canvas.width(), canvas.height(), name);
+	std::string want = readFile(path);
+	std::string got(png.begin(), png.end());
+	if (want == got) return true;
+	if (getenv("KD_UPDATE_SNAPSHOTS")) {
+		std::ofstream(path, std::ios::binary) << got;
+		return true;
+	}
+	printf("snapshot differs: %s\n", path);
+	return false;
+}
+
+static void applyState(Display& d, const char* json, uint32_t now) {
+	JsonDocument st;
+	TEST_ASSERT_EQUAL_MESSAGE(DeserializationError::Ok, deserializeJson(st, json).code(), json);
+	d.state(st.as<JsonObjectConst>(), now);
+}
+
+static void configure(Display& d, const char* json) {
+	JsonDocument cfg;
+	deserializeJson(cfg, json);
+	d.config(cfg.as<JsonObjectConst>());
+}
+
 static void test_snapshots() {
-	bool update = getenv("KD_UPDATE_SNAPSHOTS") != nullptr;
 	int failed = 0;
 	for (auto& size : kSizes) {
 		for (const Case& tc : kCases) {
 			MonoCanvas canvas(size[0], size[1]);
 			Display d(canvas);
-			JsonDocument cfg;
-			deserializeJson(cfg, tc.cfg);
-			d.config(cfg.as<JsonObjectConst>());
-			if (tc.state) {
-				JsonDocument st;
-				TEST_ASSERT_EQUAL_MESSAGE(DeserializationError::Ok, deserializeJson(st, tc.state).code(), tc.name);
-				d.state(st.as<JsonObjectConst>(), 0);
-			}
+			configure(d, tc.cfg);
+			if (tc.state) applyState(d, tc.state, 0);
 			d.setConnected(tc.connected, tc.now);
 			d.render(tc.now);
-			std::vector<uint8_t> png = encodePNG(canvas);
-			char path[256];
-			snprintf(path, sizeof path, "%s/mono_%dx%d_%s.png", snapshotDir().c_str(), size[0], size[1], tc.name);
-			std::string want = readFile(path);
-			std::string got(png.begin(), png.end());
-			if (update) {
-				if (want != got) std::ofstream(path, std::ios::binary) << got;
-			} else if (want != got) {
-				printf("snapshot differs: %s\n", path);
-				failed++;
-			}
+			if (!snapshot(canvas, tc.name)) failed++;
 		}
 	}
 	TEST_ASSERT_EQUAL_MESSAGE(0, failed, "snapshots differ (KD_UPDATE_SNAPSHOTS=1 after an intended change)");
+}
+
+// --- animations ---------------------------------------------------------------------------------
+
+static void test_anims() {
+	MonoCanvas canvas(128, 64);
+	Display d(canvas);
+	configure(d, kCfg);
+	applyState(d, R"({"ph":"playing","s":[2,1],)" TWO R"(})", 1000);
+	TEST_ASSERT_FALSE(d.anim("fireworks", 2000));
+	TEST_ASSERT_FALSE(d.animating(2000));
+	for (int i = 0; i < Display::kAnimCount; i++) TEST_ASSERT_TRUE(Display::variants(Display::kAnims[i]) > 0);
+
+	// a variant never comes twice in a row
+	int last = -1;
+	for (int i = 0; i < 20; i++) {
+		TEST_ASSERT_TRUE(d.anim("goal_for", 3000));
+		TEST_ASSERT_NOT_EQUAL(last, d.animVariant());
+		last = d.animVariant();
+	}
+	// the animation ends after its length; the state that came meanwhile shows then
+	d.anim("goal_for", 10000, 0);
+	applyState(d, R"({"ph":"playing","s":[3,1],)" TWO R"(})", 10010);
+	TEST_ASSERT_TRUE(d.animating(10000 + Display::duration("goal_for", 0) - 1));
+	TEST_ASSERT_FALSE(d.animating(10000 + Display::duration("goal_for", 0)));
+	d.render(20000);
+	MonoCanvas plain(128, 64);
+	Display p(plain);
+	configure(p, kCfg);
+	applyState(p, R"({"ph":"playing","s":[3,1],)" TWO R"(})", 0);
+	p.render(20000);
+	TEST_ASSERT_EQUAL_MEMORY(plain.buffer(), canvas.buffer(), plain.bufferSize());
+
+	// sleep plays, then the screen is dark; wake plays
+	d.setAsleep(true, 30000);
+	TEST_ASSERT_EQUAL_STRING("sleep", d.animName().c_str());
+	d.render(31000);
+	for (int i = 0; i < canvas.bufferSize(); i++) TEST_ASSERT_EQUAL_UINT8(0, canvas.buffer()[i]);
+	d.setAsleep(false, 40000);
+	TEST_ASSERT_EQUAL_STRING("wake", d.animName().c_str());
+}
+
+// the state before and after each animation, as the server sends them
+struct AnimCase {
+	const char* name;
+	const char* before;
+	const char* after; // nullptr: no change
+};
+static const AnimCase kAnimCases[] = {
+    {"goal_for", R"({"ph":"playing","s":[2,1],)" TWO R"(})", R"({"ph":"playing","s":[3,1],)" TWO R"(})"},
+    {"goal_against", R"({"ph":"playing","s":[2,1],)" TWO R"(})", R"({"ph":"playing","s":[2,2],)" TWO R"(})"},
+    {"golden_goal", R"({"ph":"playing","s":[4,4],)" TWO R"(})", R"({"ph":"playing","s":[4,4],)" TWO R"(,"msg":"golden_goal"})"},
+    {"win", R"({"ph":"playing","s":[4,3],)" TWO R"(})", R"({"ph":"finished","s":[5,3],)" TWO R"(,"msg":"winner"})"},
+    {"lose", R"({"ph":"playing","s":[3,4],)" TWO R"(})", R"({"ph":"finished","s":[3,5],)" TWO R"(})"},
+    {"draw", R"({"ph":"playing","s":[2,2],)" TWO R"(})", R"({"ph":"finished","s":[2,2],)" TWO R"(,"msg":"draw"})"},
+    {"shutout_win", R"({"ph":"playing","s":[4,0],)" TWO R"(})", R"({"ph":"finished","s":[5,0],)" TWO R"(,"msg":"winner"})"},
+    {"shutout_lose", R"({"ph":"playing","s":[0,4],)" TWO R"(})", R"({"ph":"finished","s":[0,5],)" TWO R"(})"},
+    {"kickoff", R"({"ph":"pregame","s":[0,0],)" TWO R"(})", R"({"ph":"playing","s":[0,0],)" TWO R"(})"},
+    {"wake", R"({"ph":"playing","s":[3,2],)" TWO R"(})", nullptr},
+    {"sleep", R"({"ph":"playing","s":[3,2],)" TWO R"(})", nullptr},
+};
+static const int kFrames[] = {15, 45, 75}; // percent of the animation
+
+// plays a case on d: the state before, the animation, the state after (like the server)
+static void play(Display& d, const AnimCase& ac, int variant, uint32_t at) {
+	d.seed(42);
+	applyState(d, ac.before, 0);
+	d.anim(ac.name, at, variant);
+	if (ac.after) applyState(d, ac.after, at + 5);
+}
+
+static void test_anim_snapshots() {
+	int failed = 0;
+	for (auto& size : kSizes)
+		for (const AnimCase& ac : kAnimCases)
+			for (int v = 0; v < Display::variants(ac.name); v++)
+				for (int pct : kFrames) {
+					MonoCanvas canvas(size[0], size[1]);
+					Display d(canvas);
+					configure(d, kCfg);
+					play(d, ac, v, 1000);
+					d.render(1000 + Display::duration(ac.name, v) * pct / 100);
+					char name[64];
+					snprintf(name, sizeof name, "anim_%s_%d_%02d", ac.name, v, pct);
+					if (!snapshot(canvas, name)) failed++;
+				}
+	TEST_ASSERT_EQUAL_MESSAGE(0, failed, "snapshots differ (KD_UPDATE_SNAPSHOTS=1 after an intended change)");
+}
+
+// the worst frame of every animation (spec 12 §8: under 33 ms on the RP2350, §6)
+static void test_anim_bench() {
+	struct Size {
+		int w, h;
+		bool mono;
+	} sizes[] = {{128, 64, true}, {128, 32, true}, {320, 240, false}};
+	for (const Size& sz : sizes) {
+		double worstAll = 0;
+		const char* worstName = "";
+		for (const AnimCase& ac : kAnimCases)
+			for (int v = 0; v < Display::variants(ac.name); v++) {
+				MonoCanvas mono(sz.w, sz.h);
+				Rgb565Canvas color(sz.w, sz.h);
+				Canvas& c = sz.mono ? (Canvas&)mono : (Canvas&)color;
+				Display d(c);
+				configure(d, kCfg);
+				play(d, ac, v, 1000);
+				for (uint32_t t = 0; t < 2 * Display::duration(ac.name, v); t += 33) { // twice: the first run warms up
+					if (t == Display::duration(ac.name, v)) play(d, ac, v, 1000 + t);
+					double ms = 1e9; // the best of 3: the machine's own hiccups don't count
+					for (int r = 0; r < 3; r++) {
+						auto t0 = std::chrono::steady_clock::now();
+						d.render(1000 + t);
+						double m = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+						if (m < ms) ms = m;
+					}
+					if (t >= Display::duration(ac.name, v) && ms > worstAll) worstAll = ms, worstName = ac.name;
+					if (getenv("KD_BENCH_ALL") && t >= Display::duration(ac.name, v) && ms > 1)
+						printf("  %s/%d at %u ms: %.2f ms\n", ac.name, v, (unsigned)(t - Display::duration(ac.name, v)), ms);
+				}
+			}
+		printf("bench %dx%d %s: worst frame %.2f ms (%s)\n", sz.w, sz.h, sz.mono ? "mono" : "rgb565", worstAll, worstName);
+	}
 }
 
 int main() {
@@ -158,5 +292,8 @@ int main() {
 	RUN_TEST(test_utf8_and_fit);
 	RUN_TEST(test_fonts_fit);
 	RUN_TEST(test_snapshots);
+	RUN_TEST(test_anims);
+	RUN_TEST(test_anim_snapshots);
+	RUN_TEST(test_anim_bench);
 	return UNITY_END();
 }

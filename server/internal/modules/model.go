@@ -57,6 +57,8 @@ type CapView struct {
 	Roles      []string `json:"roles"`  // roles that can be assigned
 	Status     string   `json:"status"` // ok / degraded / fault, "" = unknown
 	StatusMsg  string   `json:"status_msg"`
+	// Params are the instance's static params as announced (decoded), e.g. a display's size.
+	Params any `json:"params,omitempty"`
 	// Config is the behaviour config the server sends (spec 01 §4); empty = module defaults.
 	Config json.RawMessage `json:"config,omitempty"`
 	// ThirdParty: a vendor.name/thing capability (spec 01 §10). Described: a repository has its

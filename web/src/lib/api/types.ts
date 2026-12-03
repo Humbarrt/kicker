@@ -368,6 +368,8 @@ export type CapView = {
 	status: string;
 	status_msg: string;
 	config?: Record<string, unknown>;
+	/** The static params the instance announced, e.g. a display's size. */
+	params?: unknown;
 	/** A vendor.name/thing capability (spec 01 §10); described: a repository has its schema. */
 	third_party: boolean;
 	described: boolean;
@@ -491,6 +493,9 @@ export type DisplayLook = {
 };
 // GET/PUT/DELETE /api/settings/display-look/{uid}/{instance}: a display's own look.
 export type DisplayOwnLook = { look: DisplayLook; own: boolean };
+
+// SSE "sim_display" (--sim): a message a simulated display got, for the display core.
+export type SimDisplayCommand = { uid: string; c: string; d?: unknown };
 
 export type SimView = { modules: SimModule[]; acceptors: SimAcceptor[]; displays: SimDisplay[] };
 

@@ -17,7 +17,7 @@ DIST    := server/internal/webui/dist
 PI      ?= pi@kicker.local
 MODULES := $(wildcard firmware/modules/*)
 
-.PHONY: help generate dev web build build-pi test e2e loadtest firmware-test lint tidy firmware deploy clean
+.PHONY: help generate dev web build build-pi test e2e loadtest firmware-test wasm lint tidy firmware deploy clean
 
 help:
 	@sed -n '2,11p' Makefile
@@ -53,8 +53,13 @@ e2e: build
 loadtest: build
 	bin/kicker loadtest
 
+# the display core for the browser (spec 12 §2); needs pip install ziglang==0.17.1
+wasm:
+	firmware/lib/KickerDisplay/tools/build-wasm.sh
+
 firmware-test:
 	pio test -d firmware/lib/KickerModule -e native
+	pio test -d firmware/lib/KickerDisplay -e native
 
 lint:
 	cd server && go vet ./...

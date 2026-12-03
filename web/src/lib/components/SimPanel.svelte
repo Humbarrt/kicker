@@ -1,7 +1,10 @@
 <script lang="ts">
 	// Simulator panel (kicker serve --sim): virtual goal sensors, coin acceptors and side displays.
-	import { api, type Coin, type SimView } from '#lib/api/client.ts';
+	import { api, type Coin, type SimDisplay, type SimDisplayCommand, type SimView } from '#lib/api/client.ts';
+	import { loadCore, now, type Screen } from '#lib/display/core.ts';
+	import DisplayCanvas from '#lib/components/DisplayCanvas.svelte';
 	import { live } from '#lib/live.svelte.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import { players } from '#lib/players.svelte.ts';
 	import { t, tErr, tPlayer, tSide, type Key } from '#lib/i18n.svelte.ts';
 
@@ -20,7 +23,51 @@
 	$effect(() => {
 		load();
 	});
-	// the simulated displays follow the table (until M2 task 5 draws them, as text)
+	// The simulated displays, drawn by the display core: each gets what the server sent it so far
+	// (/api/sim), then every message as it comes (SSE sim_display) – like a real screen.
+	let screens = $state.raw<Record<string, Screen>>({});
+	$effect(() => {
+		let stopped = false;
+		let ready = false;
+		const queue: SimDisplayCommand[] = [];
+		const own: Record<string, Screen> = {};
+		const feed = (c: SimDisplayCommand) => {
+			const s = own[c.uid];
+			if (!s) return;
+			const d = c.d as { name?: string } | undefined;
+			if (c.c === 'cfg') s.config(c.d);
+			else if (c.c === 'state') s.state(c.d);
+			else if (c.c === 'anim' && d?.name) s.anim(d.name);
+			else if (c.c === 'sleep' || c.c === 'wake') s.asleep(c.c === 'sleep');
+		};
+		const unsub = live.onSimDisplay((c) => (ready ? feed(c) : queue.push(c)));
+		(async () => {
+			try {
+				const [core, v] = await Promise.all([loadCore(), api.sim()]);
+				if (stopped) return;
+				for (const d of v.displays) own[d.uid] = start(core.screen(d.params.w, d.params.h, d.params.px === 'mono'), d);
+				ready = true;
+				queue.splice(0).forEach(feed);
+				screens = own;
+			} catch (e) {
+				error = tErr(e);
+			}
+		})();
+		return () => {
+			stopped = true;
+			unsub();
+			screens = {};
+			for (const s of Object.values(own)) s.free();
+		};
+	});
+	function start(s: Screen, d: SimDisplay): Screen {
+		s.config(d.config);
+		if (d.state) s.state(d.state);
+		if (d.asleep) s.asleep(true, now() - 60000); // asleep already, no animation
+		return s;
+	}
+
+	// the text line under each display (and for the tests)
 	$effect(() => {
 		if (live.table?.rev === undefined) return;
 		api.sim().then((v) => (sim.displays = v.displays)).catch(() => {});
@@ -99,14 +146,21 @@
 				<div class="rounded-xl border border-amber-200 bg-surface/70 p-3 text-sm" data-testid="sim-display-{d.role}">
 					<div class="mb-2 flex items-center justify-between font-medium">
 						{t('sim.display', { side: d.role ? tSide(d.role) : d.uid })}
-						<span class="chip">{d.params.w}×{d.params.h}{d.params.px === 'mono' ? ' mono' : ''}</span>
+						<span class="flex items-center gap-2">
+							<span class="chip">{d.params.w}×{d.params.h}{d.params.px === 'mono' ? ' mono' : ''}</span>
+							{#if session.admin}<a class="text-xs underline" href="/lab/display">{t('sim.lab')}</a>{/if}
+						</span>
 					</div>
+					{#if screens[d.uid]}
+						<div class="mb-2 flex justify-center">
+							<DisplayCanvas screen={screens[d.uid]} zoom={d.params.w <= 160 ? 3 : 1} label={t('sim.display', { side: d.role ? tSide(d.role) : d.uid })} testid="sim-display-canvas" />
+						</div>
+					{/if}
 					{#if d.asleep}
 						<p class="muted">{d.config.txt?.sleeping ?? 'zzz'}</p>
 					{:else if st}
-						<p class="font-score text-2xl tabular-nums" data-testid="sim-display-score">{st.s[0]} : {st.s[1]}</p>
-						<p class="muted">{st.ph}{st.pl.length ? ' · ' + st.pl.map((p) => p.n).join(', ') : ''}{st.clk ? ` · ${Math.ceil(st.clk.left_ms / 1000)} s${st.clk.run ? '' : ' ⏸'}` : ''}</p>
-						{#if st.msg}<p data-testid="sim-display-msg">{d.config.txt?.[st.msg] ?? st.msg}</p>{/if}
+						<p class="muted"><span class="tabular-nums" data-testid="sim-display-score">{st.s[0]} : {st.s[1]}</span> · {st.ph}{st.pl.length ? ' · ' + st.pl.map((p) => p.n).join(', ') : ''}{st.clk ? ` · ${Math.ceil(st.clk.left_ms / 1000)} s${st.clk.run ? '' : ' ⏸'}` : ''}</p>
+						{#if st.msg}<p class="muted" data-testid="sim-display-msg">{d.config.txt?.[st.msg] ?? st.msg}</p>{/if}
 					{/if}
 					{#if d.anim}<p class="muted mt-1">▶ {d.anim} ({d.anims})</p>{/if}
 				</div>

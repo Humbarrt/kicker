@@ -86,4 +86,58 @@ Color Rgb565Canvas::get(int x, int y) const {
 	return Color::rgb((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2));
 }
 
+void Canvas::line(int x0, int y0, int x1, int y1, Color c) {
+	int dx = x1 > x0 ? x1 - x0 : x0 - x1, sx = x0 < x1 ? 1 : -1;
+	int dy = y1 > y0 ? y0 - y1 : y1 - y0, sy = y0 < y1 ? 1 : -1;
+	int err = dx + dy;
+	for (;;) {
+		set(x0, y0, c);
+		if (x0 == x1 && y0 == y1) return;
+		int e2 = 2 * err;
+		if (e2 >= dy) err += dy, x0 += sx;
+		if (e2 <= dx) err += dx, y0 += sy;
+	}
+}
+
+// rings and discs by distance, so thick rings have no holes
+void Canvas::circle(int cx, int cy, int r, Color c, int thick) {
+	if (r < 0) return;
+	int in = r - thick < 0 ? 0 : r - thick;
+	long ro = (long)r * r + r, ri = (long)in * in + in;
+	int y0 = cy - r < 0 ? 0 : cy - r, y1 = cy + r >= h_ ? h_ - 1 : cy + r;
+	int x0 = cx - r < 0 ? 0 : cx - r, x1 = cx + r >= w_ ? w_ - 1 : cx + r;
+	for (int y = y0; y <= y1; y++)
+		for (int x = x0; x <= x1; x++) {
+			long d = (long)(x - cx) * (x - cx) + (long)(y - cy) * (y - cy);
+			if (d <= ro && (thick >= r + 1 || d > ri)) set(x, y, c);
+		}
+}
+
+void Canvas::disc(int cx, int cy, int r, Color c) { circle(cx, cy, r, c, r + 1); }
+
+void Canvas::invert(int x, int y, int w, int h) {
+	for (int j = y; j < y + h; j++)
+		for (int i = x; i < x + w; i++) {
+			if (!in(i, j)) continue;
+			Color c = get(i, j);
+			set(i, j, Color::rgb(255 - c.r, 255 - c.g, 255 - c.b));
+		}
+}
+
+View::View(Canvas& t, int dx, int dy, int cx, int cy, int cw, int ch)
+    : Canvas(t.width(), t.height()), t_(t), dx_(dx), dy_(dy), cx_(cx), cy_(cy), cw_(cw), ch_(ch) {
+	mono_ = t.mono();
+}
+View::View(Canvas& t, int dx, int dy) : View(t, dx, dy, 0, 0, t.width(), t.height()) {}
+
+void View::set(int x, int y, Color c) {
+	x += dx_, y += dy_;
+	if (!clipped(x, y)) t_.set(x, y, c);
+}
+Color View::get(int x, int y) const {
+	x += dx_, y += dy_;
+	return clipped(x, y) || x < 0 || y < 0 || x >= w_ || y >= h_ ? Color::rgb(0, 0, 0) : t_.get(x, y);
+}
+void View::clear(Color c) { t_.fillRect(cx_, cy_, cw_, ch_, c); }
+
 } // namespace kd

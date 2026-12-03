@@ -6,6 +6,7 @@ import (
 	"github.com/Humbarrt/kicker/server/internal/backup"
 	"github.com/Humbarrt/kicker/server/internal/firmware"
 	"github.com/Humbarrt/kicker/server/internal/repos"
+	"github.com/Humbarrt/kicker/server/internal/sim"
 	"github.com/Humbarrt/kicker/server/internal/update"
 	"net/http"
 	"time"
@@ -50,6 +51,9 @@ func (o Options) eventsRoute(api *gin.RouterGroup) {
 		}
 		if account(c).IsAdmin() && !account(c).MustChangePassword {
 			topics = append(topics, TopicModules, TopicConsole, TopicAccounts, backup.Topic, update.Topic, firmware.Topic, repos.Topic)
+		}
+		if o.Simulator != nil {
+			topics = append(topics, sim.TopicDisplay) // the simulated displays, for the panel
 		}
 		sub := o.Bus.Subscribe(256, topics...)
 		defer sub.Close()

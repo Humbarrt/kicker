@@ -3,6 +3,7 @@
 package sim
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"sort"
@@ -149,6 +150,32 @@ type Display struct {
 	Anims    int                    `json:"anims"` // animations so far
 	Asleep   bool                   `json:"asleep"`
 	Pictures []string               `json:"pictures"` // the pictures it has, oldest first
+}
+
+// TopicDisplay carries DisplayCommand values: what a simulated display was sent, for the
+// browser's display core (spec 12 §3.4; only with --sim).
+const TopicDisplay = "sim_display"
+
+// DisplayCommand is one message a simulated display got: "cfg", "state", "anim", "brightness",
+// "sleep" or "wake" (pictures are left out; the browser reads them from /api/sim).
+type DisplayCommand struct {
+	UID string          `json:"uid"`
+	C   string          `json:"c"`
+	D   json.RawMessage `json:"d,omitempty"`
+}
+
+// PublishDisplays passes everything the simulated displays get to publish (the event bus).
+func (s *Simulator) PublishDisplays(publish func(topic string, data any)) *Simulator {
+	for _, d := range s.displays {
+		uid := d.UID
+		d.Observe(func(r virtual.Received) {
+			if r.Name == "img" || r.Name == "img_end" || r.Name == "identify" {
+				return
+			}
+			publish(TopicDisplay, DisplayCommand{UID: uid, C: r.Name, D: r.Data})
+		})
+	}
+	return s
 }
 
 // WithDisplays adds simulated displays.

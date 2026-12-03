@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The side displays (spec 12 §3): their look (saved at once), and their texts per
 	// language – an own text for any message, empty = the standard translation. Admins only.
-	import { api, type DisplayLook, type DisplayTexts } from '#lib/api/client.ts';
+	import { api, type DisplayLook, type DisplayParams, type DisplayTexts } from '#lib/api/client.ts';
+	import { loadCore, type Screen } from '#lib/display/core.ts';
 	import { i18n, t, tErr, type Key } from '#lib/i18n.svelte.ts';
 	import DisplayLookForm from '#lib/components/DisplayLookForm.svelte';
 
@@ -34,6 +35,43 @@
 	}
 
 	const tooLong = (v: string | undefined) => !!data && (v ?? '').trim().length > data.max_length;
+
+	// Which connected side displays would shorten a text: measured by the display core with each
+	// display's size and look (spec 12 §3.2).
+	let checks = $state.raw<{ label: string; screen: Screen }[]>([]);
+	$effect(() => {
+		void (look && $state.snapshot(look)); // again when the look changes
+		let made: { label: string; screen: Screen }[] = [];
+		let stopped = false;
+		(async () => {
+			const [core, mods] = await Promise.all([loadCore(), api.modules()]);
+			const seen = new Set<string>();
+			for (const m of mods)
+				for (const c of m.caps ?? []) {
+					const p = c.params as DisplayParams | undefined;
+					if (!c.capability.startsWith('display@') || !c.role || !p?.w || !p.h) continue;
+					const own = await api.displayOwnLook(m.uid, c.instance);
+					const key = `${p.w}x${p.h}:${p.px}:${JSON.stringify(own.look)}`;
+					if (stopped || seen.has(key)) continue;
+					seen.add(key);
+					const screen = core.screen(p.w, p.h, p.px === 'mono');
+					screen.config({ look: own.look });
+					made.push({ label: `${p.w}×${p.h}`, screen });
+				}
+			if (stopped) made.forEach((x) => x.screen.free());
+			else checks = made;
+		})().catch(() => {}); // no core or no modules: no check
+		return () => {
+			stopped = true;
+			made.forEach((x) => x.screen.free());
+			made = [];
+		};
+	});
+	function shortenedOn(k: string): string {
+		if (!data) return '';
+		const v = (data.overrides[lang]?.[k] || data.defaults[lang]?.[k] || '').trim();
+		return [...new Set(checks.filter((c) => !c.screen.textFits(v)).map((c) => c.label))].join(', ');
+	}
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
@@ -81,7 +119,8 @@
 					<span class="label">{t(('dtexts.when.' + k) as Key)}</span>
 					<input class="input" bind:value={data.overrides[lang][k]} placeholder={data.defaults[lang][k]}
 						maxlength={data.max_length + 10} aria-invalid={tooLong(data.overrides[lang][k])} data-testid="dtext-{k}" />
-					{#if tooLong(data.overrides[lang][k])}<span class="mt-1 block text-sm text-red-700">{t('dtexts.too_long', { n: data.max_length })}</span>{/if}
+					{#if tooLong(data.overrides[lang][k])}<span class="mt-1 block text-sm text-red-700">{t('dtexts.too_long', { n: data.max_length })}</span>
+					{:else if shortenedOn(k)}<span class="mt-1 block text-sm text-amber-700" data-testid="dtext-{k}-short">{t('dtexts.shortened', { size: shortenedOn(k) })}</span>{/if}
 				</label>
 			{/each}
 		</div>

@@ -333,7 +333,7 @@ func serve(args []string) error {
 			hostOpts.Virtual = append(hostOpts.Virtual, virtual.GenericModule("sim-generic"))
 		}
 		hostOpts.AutoAdoptVirtual = true
-		simulator = simpkg.New(hostOpts.Virtual, home, away).WithDisplays(dispHome, dispAway)
+		simulator = simpkg.New(hostOpts.Virtual, home, away).WithDisplays(dispHome, dispAway).PublishDisplays(events.Publish)
 	}
 	// third-party capabilities are checked against their repository's schema (spec 11 §5); the
 	// repositories service is made below

@@ -55,6 +55,24 @@ type Module struct {
 	config   map[string]map[string]json.RawMessage
 	commands []Received
 	asleep   bool
+	observe  func(Received) // every cfg, cmd, sleep and wake, after it was handled (Observe)
+}
+
+// Observe calls f for every cfg (Name "cfg"), command and sleep / wake (Instance "") the module
+// gets, after handling it – the simulated displays pass them on to the browser (spec 12 §3.4).
+func (m *Module) Observe(f func(Received)) {
+	m.mu.Lock()
+	m.observe = f
+	m.mu.Unlock()
+}
+
+func (m *Module) observed(r Received) {
+	m.mu.Lock()
+	f := m.observe
+	m.mu.Unlock()
+	if f != nil {
+		f(r)
+	}
 }
 
 // Flash simulates a firmware update: the module "reboots" with the new version and announces
@@ -169,6 +187,7 @@ func (m *Module) handle(msg protocol.Message) {
 	case *protocol.Cfg:
 		m.mergeConfig(v.I, v.D)
 		m.ackID(v.ID)
+		m.observed(Received{Instance: v.I, Name: "cfg", Data: v.D})
 	case *protocol.Cmd:
 		m.mu.Lock()
 		m.commands = append(m.commands, Received{Instance: v.I, Name: v.C, Data: v.D})
@@ -182,6 +201,7 @@ func (m *Module) handle(msg protocol.Message) {
 			}
 		}
 		m.ackID(v.ID)
+		m.observed(Received{Instance: v.I, Name: v.C, Data: v.D})
 	case *protocol.Simple:
 		m.mu.Lock()
 		switch v.T {
@@ -192,6 +212,9 @@ func (m *Module) handle(msg protocol.Message) {
 		}
 		m.mu.Unlock()
 		m.ackID(v.ID)
+		if v.T == protocol.TSleep || v.T == protocol.TWake {
+			m.observed(Received{Name: string(v.T)})
+		}
 	case *protocol.Identify:
 		m.ackID(v.ID)
 	case *protocol.Wiring:

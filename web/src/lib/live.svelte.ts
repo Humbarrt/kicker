@@ -1,7 +1,7 @@
 // The SSE stream (GET /api/events): the live table for everyone, module changes and the module
 // console for admins. EventSource reconnects by itself; after a login or logout call reconnect()
 // so the server picks the topics for the new session.
-import type { ConsoleLine, TableView } from '#lib/api/client.ts';
+import type { ConsoleLine, SimDisplayCommand, TableView } from '#lib/api/client.ts';
 import { i18n } from '#lib/i18n.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 
@@ -26,6 +26,7 @@ class Live {
 
 	#es: EventSource | null = null;
 	#console = new Set<ConsoleListener>();
+	#simDisplay = new Set<(c: SimDisplayCommand) => void>();
 
 	connect() {
 		if (this.#es) return;
@@ -58,6 +59,10 @@ class Live {
 			void session.refresh(); // admins: the backup badge
 		});
 		es.addEventListener('accounts', () => session.refresh()); // admins: sign-ups (badge)
+		es.addEventListener('sim_display', (e) => {
+			const c = JSON.parse((e as MessageEvent).data) as SimDisplayCommand;
+			for (const l of this.#simDisplay) l(c);
+		});
 		es.addEventListener('console', (e) => {
 			const line = JSON.parse((e as MessageEvent).data) as ConsoleLine;
 			for (const l of this.#console) l(line);
@@ -81,6 +86,12 @@ class Live {
 	onConsole(fn: ConsoleListener): () => void {
 		this.#console.add(fn);
 		return () => this.#console.delete(fn);
+	}
+
+	/** --sim: every message a simulated display gets (spec 12 §3.4); returns the unsubscribe. */
+	onSimDisplay(fn: (c: SimDisplayCommand) => void) {
+		this.#simDisplay.add(fn);
+		return () => this.#simDisplay.delete(fn);
 	}
 }
 

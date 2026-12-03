@@ -39,7 +39,7 @@ void Look::merge(JsonObjectConst d) {
 	}
 }
 
-Display::Display(Canvas& c) : c_(c), team_(kWhite), opp_(kWhite) {}
+Display::Display(Canvas& c) : c_(c), d_(&c), team_(kWhite), opp_(kWhite) {}
 
 const std::string& Display::text(const std::string& key) const {
 	static std::string tmp;
@@ -69,8 +69,13 @@ void Display::state(JsonObjectConst d, uint32_t now) {
 	hasState_ = true;
 	phase_ = d["ph"] | "idle";
 	JsonArrayConst s = d["s"];
-	score_[0] = s[0] | 0;
-	score_[1] = s[1] | 0;
+	int s0 = s[0] | 0, s1 = s[1] | 0;
+	if (s0 != score_[0] || s1 != score_[1]) {
+		prevScore_[0] = score_[0], prevScore_[1] = score_[1];
+		scoreAt_ = now;
+	}
+	score_[0] = s0;
+	score_[1] = s1;
 	playerCount_ = 0;
 	for (JsonObjectConst p : d["pl"].as<JsonArrayConst>()) {
 		if (playerCount_ == 2) break;
@@ -88,7 +93,11 @@ void Display::state(JsonObjectConst d, uint32_t now) {
 }
 
 void Display::setConnected(bool connected, uint32_t) { connected_ = connected; }
-void Display::setAsleep(bool asleep) { asleep_ = asleep; }
+void Display::setAsleep(bool asleep, uint32_t now) {
+	if (asleep == asleep_) return;
+	asleep_ = asleep;
+	anim(asleep ? "sleep" : "wake", now);
+}
 
 uint32_t Display::clockLeftAt(uint32_t now) const {
 	if (!clockRuns_) return clockLeft_;
@@ -105,13 +114,25 @@ bool Display::msgIsAlert() const {
 bool Display::scored() const { return phase_ == "playing" || phase_ == "paused" || phase_ == "finished"; }
 
 void Display::render(uint32_t now) {
+	d_ = &c_;
+	shown_ = score_;
 	c_.clear(kBlack);
-	if (asleep_) return;
 	if (!connected_) {
 		drawNoServer();
 		return;
 	}
-	if (c_.height() < 48)
+	if (animating(now)) {
+		drawAnim(now);
+		d_ = &c_;
+		shown_ = score_;
+		return;
+	}
+	if (asleep_) return;
+	drawBase(now);
+}
+
+void Display::drawBase(uint32_t now) {
+	if (d_->height() < 48)
 		drawTiny(now);
 	else
 		drawBands(now);
@@ -148,35 +169,58 @@ Display::Slot Display::slot(const std::vector<std::string>& prefs, uint32_t now,
 // --- drawing helpers --------------------------------------------------------------------------
 
 void Display::drawCentered(const Font& f, int y, const std::string& s, Color col, int x, int w) {
-	if (w < 0) w = c_.width();
+	if (w < 0) w = d_->width();
 	std::string t = fitText(f, s, w - 2);
-	drawText(c_, f, x + (w - textWidth(f, t)) / 2, y, t, col);
+	drawText(*d_, f, x + (w - textWidth(f, t)) / 2, y, t, col);
 }
 
 // a one-line band: the text centred, on a filled bar if it's an alert
 void Display::drawBand(int y, int h, const Slot& sl) {
 	if (sl.text.empty()) return;
 	const Font& f = textFont(h, look_.smooth);
-	if (sl.alert) c_.fillRect(0, y, c_.width(), h, kWhite);
+	if (sl.alert) d_->fillRect(0, y, d_->width(), h, kWhite);
 	int base = y + (h - f.lineHeight) / 2 + f.ascent;
 	drawCentered(f, base, sl.text, sl.alert ? kBlack : kWhite);
 }
 
-static std::string scoreText(int own, int opp, bool ownOnly) {
-	char buf[24];
-	if (ownOnly)
-		snprintf(buf, sizeof buf, "%d", own);
-	else
-		snprintf(buf, sizeof buf, "%d:%d", own, opp);
-	return buf;
+// the score box of the layout (drawTiny, drawBands)
+void Display::scoreBox(int& x, int& y, int& w, int& h) const {
+	x = 0, w = c_.width();
+	if (c_.height() < 48) {
+		y = 0, h = c_.height();
+		return;
+	}
+	int band = textFont(c_.height() / 5, look_.smooth).lineHeight;
+	band = band < c_.height() / 5 ? band + 2 : band;
+	y = band, h = c_.height() - 2 * band;
 }
 
-void Display::drawScore(int x, int y, int w, int h) {
-	std::string s = scoreText(score_[0], score_[1], look_.ownScoreOnly);
-	const Font& f = digitFont(h - 2, w - 4, s);
-	int tw = textWidth(f, s);
-	int base = y + (h - f.ascent) / 2 + f.ascent;
-	drawText(c_, f, x + (w - tw) / 2, base, s, c_.mono() ? kWhite : team_);
+Display::ScoreLayout Display::scoreLayout(const int* score, bool both) const {
+	ScoreLayout l;
+	scoreBox(l.x, l.y, l.w, l.h);
+	l.own = std::to_string(score[0]);
+	if (both) l.colon = ":", l.opp = std::to_string(score[1]);
+	std::string s = l.own + l.colon + l.opp;
+	l.f = &digitFont(l.h - 2, l.w - 4, s);
+	l.ownW = textWidth(*l.f, l.own);
+	l.oppW = textWidth(*l.f, l.opp);
+	int tw = textWidth(*l.f, s);
+	l.ownX = l.x + (l.w - tw) / 2;
+	l.colonX = l.ownX + l.ownW;
+	l.oppX = l.colonX + textWidth(*l.f, l.colon);
+	l.base = l.y + (l.h - l.f->ascent) / 2 + l.f->ascent;
+	return l;
+}
+
+void Display::drawScoreLayout(const ScoreLayout& l, Color own, Color opp) {
+	drawText(*d_, *l.f, l.ownX, l.base, l.own, own);
+	drawText(*d_, *l.f, l.colonX, l.base, l.colon, opp);
+	drawText(*d_, *l.f, l.oppX, l.base, l.opp, opp);
+}
+
+void Display::drawScore(int, int, int, int) {
+	Color col = d_->mono() ? kWhite : team_;
+	drawScoreLayout(scoreLayout(shown_, !look_.ownScoreOnly), col, col);
 }
 
 // the largest text that fits a box, on one line (or two, if that's bigger)
@@ -185,11 +229,11 @@ void Display::drawBigText(int y, int h, const std::string& s, Color col) {
 	int nf = look_.smooth ? kSmoothFontCount : kTextFontCount;
 	const Font* best = &fonts[0];
 	for (int i = 0; i < nf; i++)
-		if (fonts[i].lineHeight <= h && textWidth(fonts[i], s) <= c_.width() - 4) best = &fonts[i];
-	if (textWidth(*best, s) > c_.width() - 4) { // too long even small: two lines
+		if (fonts[i].lineHeight <= h && textWidth(fonts[i], s) <= d_->width() - 4) best = &fonts[i];
+	if (textWidth(*best, s) > d_->width() - 4) { // too long even small: two lines
 		const Font& f = textFont(h / 2, look_.smooth);
 		std::string lines[2];
-		int n = wrapText(f, s, c_.width() - 4, lines, 2);
+		int n = wrapText(f, s, d_->width() - 4, lines, 2);
 		int top = y + (h - n * f.lineHeight) / 2;
 		for (int i = 0; i < n; i++) drawCentered(f, top + i * f.lineHeight + f.ascent, lines[i], col);
 		return;
@@ -199,7 +243,7 @@ void Display::drawBigText(int y, int h, const std::string& s, Color col) {
 
 void Display::drawNoServer() {
 	const std::string& s = text("no_server");
-	drawBigText(0, c_.height(), s, kWhite);
+	drawBigText(0, d_->height(), s, kWhite);
 }
 
 // --- layouts ----------------------------------------------------------------------------------
@@ -207,13 +251,13 @@ void Display::drawNoServer() {
 // tiny (height < 48, e.g. 128×32): one thing at a time – the main thing (score, countdown, the
 // side's name) and the first thing of the top line take turns
 void Display::drawTiny(uint32_t now) {
-	int w = c_.width(), h = c_.height();
+	int w = d_->width(), h = d_->height();
 	Slot sl = slot(look_.top, now, w - 2, h);
 	bool turn = !sl.text.empty() && (now / look_.turnMs) % 2 == 1;
 	if (turn) {
 		Color fg = kWhite;
 		if (sl.alert) {
-			c_.fillRect(0, 0, w, h, kWhite);
+			d_->fillRect(0, 0, w, h, kWhite);
 			fg = kBlack;
 		}
 		drawBigText(0, h, sl.text, fg);
@@ -222,7 +266,7 @@ void Display::drawTiny(uint32_t now) {
 	if (phase_ == "pregame" && hasClock_) {
 		std::string t = std::to_string((clockLeftAt(now) + 999) / 1000);
 		const Font& f = digitFont(h - 2, w, t);
-		drawText(c_, f, (w - textWidth(f, t)) / 2, (h - f.ascent) / 2 + f.ascent, t, kWhite);
+		drawText(*d_, f, (w - textWidth(f, t)) / 2, (h - f.ascent) / 2 + f.ascent, t, kWhite);
 		return;
 	}
 	if (!scored()) {
@@ -235,7 +279,7 @@ void Display::drawTiny(uint32_t now) {
 // small and up (height ≥ 48, e.g. 128×64): the top line, the main thing, the bottom line – the
 // lines show what the look prefers (spec 12 §4.2)
 void Display::drawBands(uint32_t now) {
-	int w = c_.width(), h = c_.height();
+	int w = d_->width(), h = d_->height();
 	int band = textFont(h / 5, look_.smooth).lineHeight;
 	band = band < h / 5 ? band + 2 : band;
 	int mid = h - 2 * band;
@@ -244,12 +288,28 @@ void Display::drawBands(uint32_t now) {
 	if (phase_ == "pregame" && hasClock_) { // the kickoff countdown
 		std::string t = std::to_string((clockLeftAt(now) + 999) / 1000);
 		const Font& f = digitFont(mid - 2, w, t);
-		drawText(c_, f, (w - textWidth(f, t)) / 2, band + (mid - f.ascent) / 2 + f.ascent, t, kWhite);
+		drawText(*d_, f, (w - textWidth(f, t)) / 2, band + (mid - f.ascent) / 2 + f.ascent, t, kWhite);
 	} else if (scored()) {
 		drawScore(0, band, w, mid);
 	} else {
 		drawBigText(band, mid, teamName_, kWhite);
 	}
+}
+
+bool Display::textFits(const std::string& s) const {
+	int w = c_.width(), h = c_.height();
+	if (h >= 48) { // a band line
+		int x, y, bw, bh;
+		scoreBox(x, y, bw, bh);
+		return textWidth(textFont(y, look_.smooth), s) <= w - 2; // drawBand: the band font, fitText(w - 2)
+	}
+	// tiny: the largest font on one line, or two lines (drawBigText)
+	if (textWidth(look_.smooth ? kSmoothFonts[0] : kTextFonts[0], s) <= w - 4) return true;
+	std::string lines[3];
+	int n = wrapText(textFont(h / 2, look_.smooth), s, w - 4, lines, 3);
+	if (n > 2) return false;
+	std::string joined = n == 2 ? lines[0] + " " + lines[1] : lines[0];
+	return joined == s;
 }
 
 } // namespace kd

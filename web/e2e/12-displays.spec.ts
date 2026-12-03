@@ -28,6 +28,22 @@ test('side displays: texts, score and animations', async ({ page }) => {
 	await expect(away).toContainText('goal_for');
 	await expect(home).toContainText('goal_against');
 
+	// the canvases are drawn by the display core: lit pixels, and they change as the game goes on
+	const lit = (testid: string) =>
+		page.getByTestId(testid).getByTestId('sim-display-canvas').evaluate((c: HTMLCanvasElement) => {
+			const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+			let n = 0;
+			for (let i = 0; i < d.length; i += 4) if (d[i] > 128) n++;
+			return n;
+		});
+	await expect.poll(() => lit('sim-display-home')).toBeGreaterThan(100);
+	const before = await page.getByTestId('sim-display-away').getByTestId('sim-display-canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
+	await page.getByRole('button', { name: 'Ball into home goal' }).click(); // away scores again: 2 : 0
+	await expect(away.getByTestId('sim-display-score')).toHaveText('2 : 0');
+	await expect
+		.poll(() => page.getByTestId('sim-display-away').getByTestId('sim-display-canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL()))
+		.not.toBe(before);
+
 	// the look: saved at once, the displays get it with their config
 	type Sim = { displays: { config: { look?: { score?: string; sep?: string; top?: string[]; font?: string } } }[] };
 	const looks = async () => ((await (await page.request.get('/api/sim')).json()) as Sim).displays.map((d) => d.config.look);
@@ -53,6 +69,26 @@ test('side displays: texts, score and animations', async ({ page }) => {
 	await page.goto('/settings/table');
 	await page.getByTestId('dlook-score').selectOption('both');
 	await page.getByTestId('dlook-top-add').selectOption('clock');
+
+	// a text that a connected display would shorten: measured by the display core
+	await page.goto('/settings/table');
+	await page.getByTestId('dtext-waiting').fill('Insert a coin, both players please');
+	await expect(page.getByTestId('dtext-waiting-short')).toContainText('128×64');
+	await page.getByTestId('dtext-waiting').fill('Coin!');
+	await expect(page.getByTestId('dtext-waiting-short')).toHaveCount(0);
+
+	// the display lab: several sizes, an animation played frame by frame
+	await page.goto('/lab/display');
+	await expect(page.getByTestId('lab-canvas')).toHaveCount(2); // 128×32 and 128×64
+	await page.getByTestId('lab-size-320x240').check();
+	await expect(page.getByTestId('lab-canvas')).toHaveCount(3);
+	await page.getByTestId('lab-pause').click();
+	await page.getByTestId('lab-anim-goal_for').click();
+	const frame = () => page.getByTestId('lab-canvas').first().evaluate((c: HTMLCanvasElement) => c.toDataURL());
+	const f0 = await frame();
+	for (let i = 0; i < 10; i++) await page.getByTestId('lab-step').click();
+	await expect.poll(frame).not.toBe(f0);
+	await expect(page.getByTestId('lab-frame-time')).toContainText('ms');
 
 	await page.goto('/settings/table'); // back to the standard text
 	await page.getByTestId('dtext-waiting').fill('');

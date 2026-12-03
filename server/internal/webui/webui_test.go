@@ -56,10 +56,10 @@ func TestContentSecurityPolicy(t *testing.T) {
 		sum := sha256.Sum256([]byte("\n\tconsole.log(\"boot\");\n"))
 		return base64.StdEncoding.EncodeToString(sum[:])
 	}() + "'"
-	if !strings.Contains(csp, "script-src 'self' "+want+";") || strings.Count(csp, "sha256-") != 1 {
+	if !strings.Contains(csp, "script-src 'self' 'wasm-unsafe-eval' "+want+";") || strings.Count(csp, "sha256-") != 1 {
 		t.Errorf("csp: %s", csp)
 	}
-	if !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(csp, "unsafe-eval") {
+	if !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(csp, "'unsafe-eval'") {
 		t.Errorf("csp: %s", csp)
 	}
 }

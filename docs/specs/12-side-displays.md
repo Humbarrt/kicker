@@ -91,6 +91,13 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 - Pick size (presets for common screens plus any width × height), pixel format, language, side, phase, players (0–2, with and without pictures), score, clock, message; play every animation and every variant, slowed down or frame by frame.
 - Shows the frame time measured in the browser and the estimated time on an RP2350 (from the native benchmark, §6).
 
+### 3.6 As built (task 5)
+- **WebAssembly:** `firmware/lib/KickerDisplay/wasm/kd_wasm.cpp` (C functions around `kd::Display`: screens, config, state, anim, sleep, connected, `textFits`, render to RGBA, the animation list), built with **Zig** as the compiler (`tools/build-wasm.sh`, `make wasm`; `pip install ziglang==0.17.1` brings clang, libc++ and the WASI libc – simpler to install than Emscripten, and the output is the same byte for byte with the pinned Zig and ArduinoJson 7.4.2). The file is checked in at `web/static/display/kicker-display.wasm` (about 270 KB, 90 KB gzipped); CI rebuilds it and fails if it differs. `web/src/lib/display/core.ts` loads it (three WASI calls stubbed); the page's CSP allows `'wasm-unsafe-eval'` (compiling WebAssembly only, no JavaScript eval).
+- **Simulated displays:** the virtual module reports every cfg, command and sleep/wake (`virtual.Module.Observe`); the simulator publishes them on the SSE topic `sim_display` (`{uid, c, d}`, pictures left out; only with `--sim`). The simulator panel starts each display's core from `/api/sim` (config, state, asleep) and feeds it every message after that, drawn on a canvas every frame (`DisplayCanvas.svelte`, sharp pixels, in a dark bezel); the line below keeps the score, phase and last animation as text.
+- **Display lab** `/lab/display` (admins, with `--sim` or in a dev build; linked from the simulator panel): screens side by side (presets 128×32 and 128×64 mono, 160×80, 240×135, 320×170, 320×240, 480×320 color, and an own size), language with the stored texts, side and opponent with colors, phase, score, players (0–2), clock (running or not), message, the look (only for trying), every animation with its variant or at random, sleep, wake, no server; play, pause, a frame back or forward, speeds down to ×0.1. It shows the slowest frame of the last second in the browser and, very roughly, ×40 for the RP2350.
+- **Text length check:** the display texts form measures each text with the core for every connected side display (its size and its look, `/api/modules` caps now carry their `params`) and says on which sizes it would be shortened.
+- Not yet: the scoreboard page's canvases (dev builds) and pictures on the simulated color displays' canvases (they come with the color layouts).
+
 ## 4. Display core (C++)
 ### 4.1 Drawing
 - **Pixel formats:** `mono` (1 bit per pixel: 128×64 = 1 KB) and `rgb565` (2 bytes: 320×240 = 150 KB). The drawing code is written once against a small canvas interface; each format implements it. Colors are given as roles – background, text, dim, accent (the side color), opponent – and a mono canvas maps them to on/off (dim becomes a dither pattern, accent becomes text).
@@ -121,6 +128,23 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 - An animation is a function of time (0…duration) that draws over or instead of the layout; the core runs one at a time, a new one replaces the running one, `state` changes during an animation apply when it ends.
 - Variants: several per name, picked at random but never the same twice in a row (spec 01).
 - Planned set for M2 (2–3 s each, 30 fps target): `goal_for` (2 variants: burst in the side color, the score flipping), `goal_against` (1: score flipping, dimmed), `win`/`lose`/`draw`, `shutout_win`/`shutout_lose` (the "destruction": the opponent's 0 cracks and falls apart), `golden_goal`, `kickoff` (3-2-1 countdown style), `wake`/`sleep` (fade).
+
+- **As built (task 4):** `Anim.cpp`. `Display::anim(name, now)` picks a variant (seeded xorshift, never the last one again), `anim(name, now, variant)` for the lab and tests; `false` for an unknown name (the firmware nacks). The animation remembers the score before (the server sends `anim` first, then the new `state`; a `state` up to 500 ms earlier counts too) and draws from both; after it ends the layout shows the current state. `setAsleep(true/false, now)` plays `sleep` / `wake` itself. The set (mono first, colours by role):
+
+  | Name | Length | What happens |
+  |---|---|---|
+  | `goal_for` burst | 2.2 s | a flash, three rings out of the own score, the new number blinks |
+  | `goal_for` flip | 1.6 s | the own number rolls up to the new one, then sparks |
+  | `goal_against` | 1.5 s | the screen shakes under a dimmed flash, then the opponent's number rolls in |
+  | `golden_goal` | 2.5 s | a pulsing frame and the words, inverted every 300 ms |
+  | `win` | 3 s | a flash, then confetti over the final score |
+  | `lose` | 2 s | the layout sinks and dims, then comes back |
+  | `draw` | 2 s | the two side colours close in, the word, they open on the score |
+  | `shutout_win` / `shutout_lose` | 3 s | the 0 (the opponent's / the own one) cracks and falls apart in pieces |
+  | `kickoff` | 1.2 s | a ball bounces in and opens into a ring that uncovers the score |
+  | `wake` / `sleep` | 0.8 s | an old TV: a line opens to the screen and it fades in / the other way round |
+
+  Canvas gained `line`, `circle` (ring), `disc`, `invert`, a `View` (shifted and clipped drawing) and a 4×4 dither (`bayer`, fades on mono). Tests: variants, the end of an animation, sleep and wake, and 3 frames (15/45/75 %) of every animation and variant as snapshots at 128×64 and 128×32 (120 snapshots in all). Benchmark (`test_anim_bench`, the best of 3 per frame, -O1 on x86): worst frame 0.03 ms at 128×64 mono, about 0.7 ms at 320×240 RGB565 – on the RP2350 (very roughly 30–50× slower) the colour sizes would be at the 33 ms edge, so the colour task gets fast paths (direct `fillRect`/`clear`, no virtual call per pixel).
 
 ### 4.4 Time
 - The core gets the time from outside (`millis()` on the board, `performance.now()` in the browser, fixed steps in tests), so snapshot tests are deterministic. Random variant picks use a seeded generator.

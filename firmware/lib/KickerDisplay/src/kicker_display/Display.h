@@ -42,7 +42,14 @@ public:
 	void config(JsonObjectConst d);                 // a cfg: merged into the current config
 	void state(JsonObjectConst d, uint32_t now);    // a state command
 	void setConnected(bool connected, uint32_t now); // false: draws the cached no_server text
-	void setAsleep(bool asleep);                     // the screen is off while asleep
+	void setAsleep(bool asleep, uint32_t now);       // plays sleep / wake; the screen is off while asleep
+
+	// an anim command (spec 01 §10): picks a variant at random, never the last one of that name
+	// again; false = an unknown name (the firmware nacks it). A new animation replaces a running one.
+	bool anim(const std::string& name, uint32_t now);
+	bool anim(const std::string& name, uint32_t now, int variant); // a fixed variant (lab, tests)
+	bool animating(uint32_t now) const;
+	void seed(uint32_t s) { rng_ = s ? s : 1; } // variant picks and particles
 
 	// draws the frame for `now` (the whole screen)
 	void render(uint32_t now);
@@ -52,9 +59,21 @@ public:
 	const std::string& text(const std::string& key) const;
 	int score(int i) const { return score_[i]; }
 	const Look& look() const { return look_; }
+	// whether a message text shows in full on this screen with this look (else it is shortened);
+	// the settings page warns about texts that don't fit (spec 12 §3.2)
+	bool textFits(const std::string& s) const;
+	const std::string& animName() const { return anim_.name; }
+	int animVariant() const { return anim_.variant; }
+
+	// the animations this core plays (p.anims), their variants and lengths
+	static const int kAnimCount;
+	static const char* const kAnims[];
+	static int variants(const std::string& name);
+	static uint32_t duration(const std::string& name, int variant);
 
 private:
 	Canvas& c_;
+	Canvas* d_; // what is drawn on: the screen, or a view onto it (animations)
 	// config
 	std::string teamName_ = "", oppName_ = "", lang_ = "en";
 	Color team_, opp_;
@@ -64,12 +83,26 @@ private:
 	bool hasState_ = false;
 	std::string phase_ = "idle", msg_;
 	int score_[2] = {0, 0};
+	int prevScore_[2] = {0, 0}; // before the last change of the score
+	uint32_t scoreAt_ = 0;     // when it changed
+	const int* shown_ = score_; // the score that is drawn (animations show the one before)
 	Player players_[2];
 	int playerCount_ = 0;
 	bool hasClock_ = false, clockRuns_ = false;
 	uint32_t clockLeft_ = 0, clockAt_ = 0;
 	// connection, power
 	bool connected_ = true, asleep_ = false;
+	// the running animation
+	struct Anim {
+		std::string name;
+		int variant = -1;
+		uint32_t start = 0, dur = 0;
+		int from[2] = {0, 0}; // the score before
+		uint32_t seed = 0;
+	} anim_;
+	std::map<std::string, int> lastVariant_;
+	uint32_t rng_ = 0x9e3779b9;
+	uint32_t random();
 
 	uint32_t clockLeftAt(uint32_t now) const;
 	bool msgIsAlert() const;
@@ -84,10 +117,36 @@ private:
 	std::string players(uint32_t now, int width, const Font& f) const;
 
 	// layouts by size class (spec 12 §4.2)
+	void drawBase(uint32_t now); // the layout for the phase
 	void drawTiny(uint32_t now);
 	void drawBands(uint32_t now);
 	void drawNoServer();
 	void drawScore(int x, int y, int w, int h);
+	// where the score is: the box, the font, and the own / opponent's part of the text
+	struct ScoreLayout {
+		int x, y, w, h;   // the box
+		const Font* f;
+		int base;         // baseline
+		std::string own, opp, colon; // opp, colon empty for look score "own"
+		int ownX, colonX, oppX, ownW, oppW;
+	};
+	void scoreBox(int& x, int& y, int& w, int& h) const;
+	ScoreLayout scoreLayout(const int* score, bool both) const;
+	void drawScoreLayout(const ScoreLayout& l, Color own, Color opp);
+
+	// animations (Anim.cpp)
+	void drawAnim(uint32_t now);
+	void animGoalBurst(uint32_t t);
+	void animGoalFlip(uint32_t t);
+	void animGoalAgainst(uint32_t t);
+	void animGoldenGoal(uint32_t t);
+	void animWin(uint32_t t);
+	void animLose(uint32_t t);
+	void animDraw(uint32_t t);
+	void animShutout(uint32_t t, bool win);
+	void animKickoff(uint32_t t);
+	void animWake(uint32_t t, bool wake);
+	void fadeTo(int level); // keeps the pixels whose dither threshold is below level (0–16)
 	void drawCentered(const Font& f, int y, const std::string& s, Color col, int x = 0, int w = -1);
 	void drawBand(int y, int h, const Slot& s);
 	void drawBigText(int y, int h, const std::string& s, Color col);

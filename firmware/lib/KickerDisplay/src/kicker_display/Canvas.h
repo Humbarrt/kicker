@@ -28,6 +28,10 @@ public:
 	virtual void clear(Color c);
 	void fillRect(int x, int y, int w, int h, Color c);
 	void rect(int x, int y, int w, int h, Color c); // outline
+	void line(int x0, int y0, int x1, int y1, Color c);
+	void circle(int cx, int cy, int r, Color c, int thick = 1); // a ring
+	void disc(int cx, int cy, int r, Color c);                 // filled
+	void invert(int x, int y, int w, int h);                   // light ↔ dark (mono: on ↔ off)
 
 protected:
 	int w_, h_;
@@ -62,5 +66,27 @@ public:
 private:
 	uint16_t* buf_;
 };
+
+// A window onto another canvas: drawing is shifted by (dx, dy) and clipped to a rectangle of the
+// target (animations: shaking, sliding, rolling digits).
+class View : public Canvas {
+public:
+	View(Canvas& target, int dx, int dy, int cx, int cy, int cw, int ch);
+	View(Canvas& target, int dx = 0, int dy = 0);
+	void set(int x, int y, Color c) override;
+	Color get(int x, int y) const override;
+	void clear(Color c) override; // only the clip rectangle
+
+private:
+	Canvas& t_;
+	int dx_, dy_, cx_, cy_, cw_, ch_;
+	bool clipped(int x, int y) const { return x < cx_ || y < cy_ || x >= cx_ + cw_ || y >= cy_ + ch_; }
+};
+
+// 4×4 ordered dither threshold 0–15: a fade shows the pixels whose threshold is below the level
+inline int bayer(int x, int y) {
+	static const uint8_t m[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+	return m[(y & 3) * 4 + (x & 3)];
+}
 
 } // namespace kd

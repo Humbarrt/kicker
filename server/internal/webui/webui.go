@@ -58,7 +58,9 @@ var inlineScript = regexp.MustCompile(`(?s)<script(?:\s[^>]*)?>(.*?)</script>`)
 // kicker itself as a source, plus the hashes of the inline scripts SvelteKit puts into the page.
 // Styles allow 'unsafe-inline' because Svelte sets style attributes; scripts never do.
 func ContentSecurityPolicy(index []byte) string {
-	scripts := []string{"'self'"}
+	// 'wasm-unsafe-eval' lets the page compile WebAssembly (the display core, spec 12 §2) – it
+	// allows no eval of JavaScript
+	scripts := []string{"'self'", "'wasm-unsafe-eval'"}
 	for _, m := range inlineScript.FindAllSubmatchIndex(index, -1) {
 		tag := string(index[m[0]:m[2]])
 		if strings.Contains(tag, " src=") {
