@@ -249,6 +249,7 @@ The milestone numbers are names, not positions: they stay the same so references
   - Task 3 (display core, mono) done: `firmware/lib/KickerDisplay` – canvases, generated pixel and smooth fonts, tiny and band layouts, PNG snapshot tests (`make firmware-test`, CI); the display `look` (spec 12 §3.0: font, what the lines show, scores, alerts, names, separator, turn time) for all displays (Settings → Table) and per display (module card). Color layouts follow with the color screens.
   - Task 4 (animations) done: all 11 standard animations in the display core, `goal_for` with two variants (burst, flip), never the same variant twice; snapshots of 3 frames each at 128×64 and 128×32, a frame benchmark (spec 12 §4.3).
   - Task 5 (in the browser) done: the core as WebAssembly (built with Zig, `make wasm`, checked in and checked in CI), SSE topic `sim_display`, the simulated displays drawn on canvases in the simulator panel, the display lab `/lab/display`, the text length check in the display texts form (spec 12 §3.6).
+  - Task 6 (firmware) done, builds for all three boards, untested on hardware: `firmware/modules/display` – SSD1306/SH1106 over I²C on the RP2040-Zero and Pico W, ST7789 over SPI on the RP2350-Zero; protocol on core 0, drawing on core 1, the config kept in LittleFS, brightness, sleep/wake, identify, no_server (spec 12 §5).
 
 ### M4: Phones (last)
 - Tauri app: pairing (mDNS / URL / QR), pinned TLS client, accounts per kicker.

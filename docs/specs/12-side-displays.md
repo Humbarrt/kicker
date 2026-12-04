@@ -160,6 +160,14 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 - `brightness` command → backlight PWM; `sleep` → backlight off, drawing stops; `wake` → `wake` animation.
 - **Measuring texts** (used by §3.2): the core exports a `measure(text, font)` used by the server's settings page through the WASM build, so the length warning is exact.
 
+- **As built (task 6):** `firmware/modules/display` (manifest `kicker/display` 0.1.0), one instance `screen`. Envs: `rp2040-zero` (default) and `pico-w` with a 128×64 SSD1306 on I²C (SDA GP4, SCL GP5, 1 MHz), `rp2350-zero` with a 320×240 ST7789 on SPI (SCK GP2, MOSI GP3, CS GP5, DC GP6, RST GP7, backlight GP8). Every screen setting is a build flag (`src/Config.h`: `KD_SCREEN` SSD1306 / SH1106 / ST7789, `KD_W`, `KD_H`, pins, I²C address and clock, SPI clock, offsets, rotation, colour inversion) – a release has one firmware per board, so other screens are a local build for now.
+  - Core 0: the protocol (`KickerModule`); core 1: draws every 33 ms and pushes only what changed (OLED: changed pages; ST7789: runs of rows with a changed checksum). A mutex guards the display core; core 1 holds it while drawing and pushing (at most ~10 ms on the OLED).
+  - Commands: `state`, `anim` (an unknown name → nack `bad_args`), `brightness` (OLED contrast, TFT backlight PWM); `img`/`img_end` → `unknown_command` (it announces `img: 0`; pictures come with the colour layouts). `sleep` plays the sleep animation and then turns the panel off; `wake` turns it on and plays wake. `identify` blinks the screen inverted. Without a server for 10 s after boot, or when orphaned (no ping for 5 s), it shows `no_server`.
+  - Flash: LittleFS (64 KB) keeps the config as the server sent it (merged by key), written 2 s after the last change. Pictures: not yet.
+  - The screen not answering on I²C reports status `fault` after every ready.
+  - Size: 307 KB flash, 13 KB RAM (+ 1 KB framebuffer) on the RP2040-Zero; the RP2350 build allocates its 150 KB framebuffer at start. Rough frame budget: 128×64 mono ~2 ms drawing + ≤ 10 ms I²C; 320×240 colour drawing (~30 ms estimated) + up to 20 ms SPI for a full frame – the colour task gets the fast paths (and DMA).
+  - Not tested on hardware yet (task 8).
+
 ## 6. Tests
 - Core: native unit tests (layout boxes, text shortening, variant picks, countdown) and **snapshot tests**: a list of cases (phase × shape × players × language) rendered to PNG and compared with `firmware/lib/KickerDisplay/test/snapshots/*.png`. `make snapshots` rewrites them after an intended change, so the diff shows up in review.
 - A native benchmark renders every animation and reports the worst frame time (scaled to the RP2350 by a factor measured once on the board).

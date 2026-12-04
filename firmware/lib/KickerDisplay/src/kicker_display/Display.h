@@ -43,6 +43,8 @@ public:
 	void state(JsonObjectConst d, uint32_t now);    // a state command
 	void setConnected(bool connected, uint32_t now); // false: draws the cached no_server text
 	void setAsleep(bool asleep, uint32_t now);       // plays sleep / wake; the screen is off while asleep
+	bool asleep() const { return asleep_; }
+	bool connected() const { return connected_; }
 
 	// an anim command (spec 01 §10): picks a variant at random, never the last one of that name
 	// again; false = an unknown name (the firmware nacks it). A new animation replaces a running one.
