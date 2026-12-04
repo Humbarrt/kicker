@@ -4,6 +4,12 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "pick": {
+          "description": "which variant: the same number for every display that plays this animation for one event, so both sides show the same; 0 = the display picks",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -152,6 +158,15 @@
         "look": {
           "description": "how the display shows things (spec 12 §3.1)",
           "properties": {
+            "abbrev": {
+              "description": "names with more words shortened (Anna P.): always, only when they don't fit, or never; default always",
+              "enum": [
+                "always",
+                "fit",
+                "never"
+              ],
+              "type": "string"
+            },
             "alerts": {
               "description": "important messages on a filled bar; default bar",
               "enum": [
@@ -172,6 +187,15 @@
               "enum": [
                 "pixel",
                 "smooth"
+              ],
+              "type": "string"
+            },
+            "frame": {
+              "description": "the side's colour on colour screens: around the picture, a strip above it, or none; default ring",
+              "enum": [
+                "ring",
+                "strip",
+                "none"
               ],
               "type": "string"
             },

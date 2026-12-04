@@ -14,7 +14,7 @@ import (
 
 // TextKeys are the display@1 txt keys, in the order the settings page lists them.
 var TextKeys = []string{"waiting", "kickoff_in", "return_ball", "unknown_coin", "golden_goal", "paused",
-	"winner", "draw", "no_server", "sleeping"}
+	"winner", "draw", "comeback", "no_server", "sleeping"}
 
 // Languages the server has display texts for (the kicker's languages).
 var Languages = []string{"en", "de"}
@@ -25,13 +25,13 @@ var defaults = map[string]map[string]string{
 	"en": {
 		"waiting": "Waiting for players", "kickoff_in": "Kickoff in", "return_ball": "Put the ball in a goal",
 		"unknown_coin": "Unknown coin", "golden_goal": "Golden goal", "paused": "Paused", "winner": "Winner",
-		"draw": "Draw", "no_server": "No server", "sleeping": "Sleeping",
+		"draw": "Draw", "comeback": "Comeback!", "no_server": "No server", "sleeping": "Sleeping",
 		"home": "Home", "away": "Away", "guest": "Guest", "unknown": "?",
 	},
 	"de": {
 		"waiting": "Warte auf Spieler", "kickoff_in": "Anstoß in", "return_ball": "Ball ins Tor legen",
 		"unknown_coin": "Unbekannte Münze", "golden_goal": "Golden Goal", "paused": "Pause", "winner": "Sieger",
-		"draw": "Unentschieden", "no_server": "Kein Server", "sleeping": "Schläft",
+		"draw": "Unentschieden", "comeback": "Aufholjagd!", "no_server": "Kein Server", "sleeping": "Schläft",
 		"home": "Heim", "away": "Gast", "guest": "Gast", "unknown": "?",
 	},
 }

@@ -125,6 +125,8 @@ type DisplayLook struct {
 	Alerts string   `json:"alerts,omitempty" enum:"bar|plain" doc:"important messages on a filled bar; default bar"`
 	Names  string   `json:"names,omitempty" enum:"together|turns" doc:"two names together (if they fit) or taking turns"`
 	Sep    string   `json:"sep,omitempty" doc:"between two names; default ' & '"`
+	Abbrev string   `json:"abbrev,omitempty" enum:"always|fit|never" doc:"names with more words shortened (Anna P.): always, only when they don't fit, or never; default always"`
+	Frame  string   `json:"frame,omitempty" enum:"ring|strip|none" doc:"the side's colour on colour screens: around the picture, a strip above it, or none; default ring"`
 	TurnS  int      `json:"turn_s,omitempty" min:"1" max:"10" doc:"seconds between things that take turns; default 3"`
 }
 
@@ -149,6 +151,7 @@ type DisplayState struct {
 
 type DisplayAnim struct {
 	Name string `json:"name"`
+	Pick uint32 `json:"pick,omitempty" doc:"which variant: the same number for every display that plays this animation for one event, so both sides show the same; 0 = the display picks"`
 }
 
 type DisplayBrightness struct {
@@ -174,7 +177,7 @@ type DisplayImgMissing struct {
 // DisplayAnimations are the standard animation names (spec 01 §10).
 var DisplayAnimations = []string{
 	"goal_for", "goal_against", "golden_goal", "win", "lose", "draw",
-	"shutout_win", "shutout_lose", "kickoff", "wake", "sleep",
+	"shutout_win", "shutout_lose", "kickoff", "wake", "sleep", "comeback",
 }
 
 // DisplayTextKeys are the standard text keys with their English defaults (spec 01 §10).
@@ -189,6 +192,7 @@ var DisplayTextKeys = map[string]string{
 	"draw":         "Draw",
 	"no_server":    "No server",
 	"sleeping":     "Sleeping",
+	"comeback":     "Comeback!",
 }
 
 // --- the catalog -----------------------------------------------------------

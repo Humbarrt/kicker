@@ -235,6 +235,7 @@ One small screen showing one side's view.
     | `draw` | Draw |
     | `no_server` | No server |
     | `sleeping` | Sleeping |
+    | `comeback` | Comeback! |
 
   - `score` (optional): `both` (default: own score first, then the opponent's) or `own` (only the own score).
   - The module stores the last received texts in flash, so `no_server` can be shown in the right language even without a connection.
@@ -249,7 +250,7 @@ One small screen showing one side's view.
     - `pl` = this side's players; `img` must be present and may be null
     - `clk` = optional countdown (game clock, or kickoff countdown in `pregame`). The display runs it locally; the server resends it on every change.
     - `msg` = optional **text key** from `txt` (not the text itself), so the display shows it in the configured language.
-  - `anim` → `d:{name}`. Unknown names → `nack unknown_command`. Standard animations:
+  - `anim` → `d:{name, pick?}`. Unknown names → `nack unknown_command`. `pick` (optional, 2026-12-04): the same number goes to every display that plays this animation for one event, so both sides show the same variant (kickoff, draw, golden goal); the display plays variant `hash(pick) mod variants`, not the same one twice in a row. When the table falls asleep or wakes up, the server also sends `anim sleep` / `anim wake` with a pick: a display already playing it (started by the module's own `sleep`/`wake`) for under a second switches to that variant. Standard animations:
 
     | Name | When |
     |---|---|
@@ -260,9 +261,10 @@ One small screen showing one side's view.
     | `shutout_win` / `shutout_lose` | game over with the loser at 0 goals ("destruction"). Sent instead of `win`/`lose` |
     | `kickoff` | a new game starts |
     | `wake` / `sleep` | table wakes up / goes to sleep |
+    | `comeback` | this side scored and levelled after being 2 or more goals behind. Sent instead of `goal_for` (2026-12-04) |
 
-    - **Variants:** a display may have several animations for the same name. It picks one at random, avoiding the one it played last time. The server only ever sends the name. `p.anims` lists names, not variants.
-    - If a display doesn't support `shutout_win`/`shutout_lose`, the server sends `win`/`lose` instead.
+    - **Variants:** a display may have several animations for the same name. Without a `pick` it picks one at random, avoiding the one it played last time. `p.anims` lists names, not variants.
+    - If a display doesn't support `shutout_win`/`shutout_lose`, the server sends `win`/`lose` instead; without `comeback` it gets `goal_for`.
   - `brightness` → `d:{v:0..100}`
   - `img` → `d:{h, o, data}`: one piece of a picture (`h` hash, `o` byte offset, `data` base64 of up to 600 bytes)
   - `img_end` → `d:{h, crc32}`

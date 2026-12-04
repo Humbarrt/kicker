@@ -34,10 +34,10 @@
 		const feed = (c: SimDisplayCommand) => {
 			const s = own[c.uid];
 			if (!s) return;
-			const d = c.d as { name?: string } | undefined;
+			const d = c.d as { name?: string; pick?: number } | undefined;
 			if (c.c === 'cfg') s.config(c.d);
 			else if (c.c === 'state') s.state(c.d);
-			else if (c.c === 'anim' && d?.name) s.anim(d.name);
+			else if (c.c === 'anim' && d?.name) (d.pick ? s.animPick(d.name, d.pick) : s.anim(d.name));
 			else if (c.c === 'sleep' || c.c === 'wake') s.asleep(c.c === 'sleep');
 		};
 		const unsub = live.onSimDisplay((c) => (ready ? feed(c) : queue.push(c)));

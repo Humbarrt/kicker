@@ -73,6 +73,19 @@
 			<option value="together">{t('dlook.names.together')}</option>
 			<option value="turns">{t('dlook.names.turns')}</option>
 		</select></label>
+	<label class="block"><span class="label">{t('dlook.abbrev')}</span>
+		<select class="input" bind:value={look.abbrev} {onchange} data-testid="{testid}-abbrev">
+			<option value="always">{t('dlook.abbrev.always')}</option>
+			<option value="fit">{t('dlook.abbrev.fit')}</option>
+			<option value="never">{t('dlook.abbrev.never')}</option>
+		</select></label>
+	<label class="block"><span class="label">{t('dlook.frame')}</span>
+		<select class="input" bind:value={look.frame} {onchange} data-testid="{testid}-frame">
+			<option value="ring">{t('dlook.frame.ring')}</option>
+			<option value="strip">{t('dlook.frame.strip')}</option>
+			<option value="none">{t('dlook.frame.none')}</option>
+		</select>
+		<span class="mt-1 block text-xs text-stone-500">{t('dlook.frame_hint')}</span></label>
 	<div class="block">
 		<label class="label" for="{testid}-sep">{t('dlook.sep')}</label>
 		<div class="flex flex-wrap items-center gap-1">

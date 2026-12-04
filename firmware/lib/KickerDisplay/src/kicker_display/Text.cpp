@@ -49,19 +49,101 @@ int textWidth(const Font& f, const std::string& s) {
 	return w;
 }
 
+// a glyph pixel: 1 bit, or 4-bit coverage (0–15)
+static int coverage(const Font& f, const Glyph* g, int x, int y) {
+	if (x < 0 || y < 0 || x >= g->w || y >= g->h) return 0;
+	const uint8_t* p = f.bits + g->off;
+	if (f.bpp == 4) {
+		uint8_t b = p[y * ((g->w + 1) / 2) + x / 2];
+		return x & 1 ? b & 0x0F : b >> 4;
+	}
+	return p[y * ((g->w + 7) / 8) + x / 8] & (0x80 >> (x & 7)) ? 15 : 0;
+}
+
+static bool antialias = true;
+void setAntialias(bool on) { antialias = on; }
+
+// a pixel of text with coverage a (0–15): blended, or – without anti-aliasing – on from 8
+static void plot(Canvas& c, int x, int y, Color col, int a) {
+	if (!antialias) a = a >= 8 ? 15 : 0;
+	if (a) c.blend(x, y, col, a);
+}
+
 int drawText(Canvas& c, const Font& f, int x, int y, const std::string& s, Color col) {
 	int x0 = x;
 	for (size_t i = 0; i < s.size();) {
 		const Glyph* g = glyph(f, nextCodePoint(s, i));
 		if (!g) continue;
-		const uint8_t* p = f.bits + g->off;
-		int stride = (g->w + 7) / 8;
 		for (int yy = 0; yy < g->h; yy++)
-			for (int xx = 0; xx < g->w; xx++)
-				if (p[yy * stride + xx / 8] & (0x80 >> (xx & 7))) c.set(x + g->xoff + xx, y - g->top + yy, col);
+			for (int xx = 0; xx < g->w; xx++) {
+				int a = coverage(f, g, xx, yy);
+				if (a) plot(c, x + g->xoff + xx, y - g->top + yy, col, a);
+			}
 		x += g->adv;
 	}
 	return x - x0;
+}
+
+// Drawn `scale` times as big: the pixel font as blocks (that's its look), the anti-aliased fonts
+// smoothly – their coverage interpolated between the pixels (bilinear), the edges sharpened again.
+int drawText(Canvas& c, const Font& f, int x, int y, const std::string& s, Color col, int scale) {
+	if (scale <= 1) return drawText(c, f, x, y, s, col);
+	int x0 = x;
+	for (size_t i = 0; i < s.size();) {
+		const Glyph* g = glyph(f, nextCodePoint(s, i));
+		if (!g) continue;
+		int gx = x + g->xoff * scale, gy = y - g->top * scale;
+		if (f.bpp == 1) {
+			for (int yy = 0; yy < g->h; yy++)
+				for (int xx = 0; xx < g->w; xx++)
+					if (coverage(f, g, xx, yy)) c.fillRect(gx + xx * scale, gy + yy * scale, scale, scale, col);
+		} else {
+			for (int ty = -scale; ty < (g->h + 1) * scale; ty++)
+				for (int tx = -scale; tx < (g->w + 1) * scale; tx++) {
+					// the target pixel's centre in glyph pixels, from their centres
+					float sx = (tx + 0.5f) / scale - 0.5f, sy = (ty + 0.5f) / scale - 0.5f;
+					int ix = sx < 0 ? -1 : (int)sx, iy = sy < 0 ? -1 : (int)sy;
+					float fx = sx - ix, fy = sy - iy;
+					float a = coverage(f, g, ix, iy) * (1 - fx) * (1 - fy) + coverage(f, g, ix + 1, iy) * fx * (1 - fy) +
+					          coverage(f, g, ix, iy + 1) * (1 - fx) * fy + coverage(f, g, ix + 1, iy + 1) * fx * fy;
+					// interpolation spreads an edge over `scale` pixels; steepen it back to about
+					// one pixel, so big text stays crisp instead of washed out
+					a = (a - 7.5f) * scale + 7.5f;
+					int ai = a <= 0 ? 0 : a >= 15 ? 15 : (int)(a + 0.5f);
+					if (ai) plot(c, gx + tx, gy + ty, col, ai);
+				}
+		}
+		x += g->adv * scale;
+	}
+	return x - x0;
+}
+
+BigText bigText(const std::string& s, int w, int h, bool smooth) {
+	const Font* fonts = smooth ? kSmoothFonts : kTextFonts;
+	int nf = smooth ? kSmoothFontCount : kTextFontCount;
+	BigText best{&fonts[0], 1, 1, {s, ""}};
+	int bestH = 0;
+	for (int scale = 1; scale <= 6; scale++)
+		for (int i = 0; i < nf; i++) {
+			// the smooth fonts are only scaled up from the biggest one: a small one scaled up
+			// looks lumpy (the pixel font is meant to look blocky, any size goes)
+			if (smooth && scale > 1 && i < nf - 1) continue;
+			const Font& f = fonts[i];
+			int lh = f.lineHeight * scale;
+			if (lh > bestH && lh <= h && textWidth(f, s) * scale <= w) { // one line
+				best = BigText{&f, scale, 1, {s, ""}};
+				bestH = lh;
+			}
+			if (lh > bestH && 2 * lh <= h) { // two lines, nothing cut off
+				std::string l[3];
+				int n = wrapText(f, s, w / scale, l, 3);
+				if (n == 2 && l[0] + " " + l[1] == s) {
+					best = BigText{&f, scale, 2, {l[0], l[1]}};
+					bestH = lh;
+				}
+			}
+		}
+	return best;
 }
 
 std::string fitText(const Font& f, const std::string& s, int max) {

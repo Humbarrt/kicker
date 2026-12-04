@@ -489,6 +489,8 @@ export type DisplayLook = {
 	alerts: 'bar' | 'plain';
 	names: 'together' | 'turns';
 	sep: string;
+	abbrev: 'always' | 'fit' | 'never';
+	frame: 'ring' | 'strip' | 'none';
 	turn_s: number;
 };
 // GET/PUT/DELETE /api/settings/display-look/{uid}/{instance}: a display's own look.

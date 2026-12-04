@@ -105,7 +105,7 @@ func TestNoDataEventWarnsOnData(t *testing.T) {
 }
 
 func TestTextKeysMatchSpec(t *testing.T) {
-	if len(DisplayTextKeys) != 10 || DisplayTextKeys["return_ball"] == "" {
+	if len(DisplayTextKeys) != 11 || DisplayTextKeys["return_ball"] == "" || DisplayTextKeys["comeback"] == "" {
 		t.Errorf("display text keys out of sync with spec 01 §10: %v", DisplayTextKeys)
 	}
 }

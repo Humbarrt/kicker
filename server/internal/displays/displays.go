@@ -74,6 +74,8 @@ type Service struct {
 	mu      sync.Mutex
 	views   [2]engine.DisplayView // home, away
 	on      bool                  // the table is awake: states are sent
+	started bool                  // SetViews was called (the first call is no wake-up)
+	sleeps  uint32                // sleep / wake pick, counted up
 	texts   Overrides             // nil until loaded
 	look    *Look                 // nil until loaded
 	lookOwn map[string]Look       // displays with an own look, by uid/instance
@@ -89,6 +91,7 @@ type display struct {
 	sent          *engine.DisplayView
 	params        *protocol.DisplayParams
 	anim          string   // waiting to be sent
+	pick          uint32   // its variant (engine.Animate.Pick)
 	missing       []string // pictures the display asked for (img_missing)
 	busy          bool     // a worker is sending
 	failedAt      time.Time
@@ -116,7 +119,15 @@ func New(opts Options) *Service {
 // the table after every change: it never blocks.
 func (s *Service) SetViews(home, away engine.DisplayView, on bool) {
 	s.mu.Lock()
-	s.views, s.on = [2]engine.DisplayView{home, away}, on
+	if on != s.on && s.started {
+		// falling asleep / waking up: the displays play sleep / wake themselves (the module's
+		// sleep and wake); this tells them which variant, the same on every display
+		s.sleeps++
+		for _, d := range s.inst {
+			d.anim, d.pick = map[bool]string{false: engine.AnimSleep, true: engine.AnimWake}[on], s.sleeps
+		}
+	}
+	s.views, s.on, s.started = [2]engine.DisplayView{home, away}, on, true
 	s.mu.Unlock()
 	s.Kick()
 }
@@ -127,7 +138,7 @@ func (s *Service) Animate(a engine.Animate) {
 	s.mu.Lock()
 	for _, d := range s.inst {
 		if d.side == a.Side {
-			d.anim = a.Name
+			d.anim, d.pick = a.Name, a.Pick
 		}
 	}
 	s.mu.Unlock()
@@ -181,6 +192,7 @@ func (s *Service) Run(ctx context.Context) {
 type job struct {
 	config json.RawMessage // nil = unchanged
 	anim   string
+	pick   uint32
 	state  *engine.DisplayView // nil = unchanged
 	images []string            // pictures to send in pieces
 	params *protocol.DisplayParams
@@ -235,7 +247,7 @@ func (s *Service) reconcile(ctx context.Context) {
 			j.config, _ = json.Marshal(want)
 		}
 		if d.anim != "" {
-			j.anim, d.anim = anim(d.anim, in.Params), ""
+			j.anim, j.pick, d.anim = anim(d.anim, in.Params), d.pick, ""
 		}
 		v := s.views[0]
 		if side == engine.Away {
@@ -244,8 +256,8 @@ func (s *Service) reconcile(ctx context.Context) {
 		if s.on && (d.sent == nil || !d.sent.Equal(v)) {
 			j.state = &v
 		}
-		if !s.on {
-			j.anim = "" // asleep: nothing to animate
+		if !s.on && j.anim != engine.AnimSleep {
+			j.anim = "" // asleep: nothing to animate but falling asleep
 		}
 		j.gen, j.params = d.gen, d.params
 		j.images, d.missing = d.missing, nil
@@ -281,7 +293,7 @@ func (s *Service) work(ctx context.Context, key string, d *display, j job) {
 	}
 	if ok && j.anim != "" {
 		cctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
-		if err := s.opts.Host.Send(cctx, d.uid, d.instance, "anim", protocol.DisplayAnim{Name: j.anim}); err != nil {
+		if err := s.opts.Host.Send(cctx, d.uid, d.instance, "anim", protocol.DisplayAnim{Name: j.anim, Pick: j.pick}); err != nil {
 			s.log.Warn("display animation", "display", key, "anim", j.anim, "err", err)
 		}
 		cancel()
@@ -324,7 +336,8 @@ func anim(name string, params any) string {
 	if slices.Contains(p.Anims, name) {
 		return name
 	}
-	fallback := map[string]string{engine.AnimShutoutWin: engine.AnimWin, engine.AnimShutoutLose: engine.AnimLose}[name]
+	fallback := map[string]string{engine.AnimShutoutWin: engine.AnimWin, engine.AnimShutoutLose: engine.AnimLose,
+		engine.AnimComeback: engine.AnimGoalFor}[name]
 	if fallback != "" && slices.Contains(p.Anims, fallback) {
 		return fallback
 	}

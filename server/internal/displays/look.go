@@ -19,6 +19,8 @@ type Look struct {
 	Alerts string   `json:"alerts"` // bar | plain
 	Names  string   `json:"names"`  // together | turns
 	Sep    string   `json:"sep"`    // between two names
+	Abbrev string   `json:"abbrev"` // names with more words shortened: always | fit | never
+	Frame  string   `json:"frame"`  // the side's colour on colour screens: ring | strip | none
 	TurnS  int      `json:"turn_s"` // seconds between things that take turns, 1–10
 }
 
@@ -38,7 +40,7 @@ const MaxSepLength = 5
 // DefaultLook is the look of spec 12 §3.1.
 func DefaultLook() Look {
 	return Look{Font: "pixel", Top: []string{"msg", "clock", "team"}, Bottom: []string{"players"}, Score: "both",
-		Alerts: "bar", Names: "together", Sep: " & ", TurnS: 3}
+		Alerts: "bar", Names: "together", Sep: " & ", Abbrev: "always", Frame: "ring", TurnS: 3}
 }
 
 // Validate checks every field.
@@ -53,6 +55,10 @@ func (l Look) Validate() error {
 		return bad("alerts", l.Alerts)
 	case l.Names != "together" && l.Names != "turns":
 		return bad("names", l.Names)
+	case l.Abbrev != "always" && l.Abbrev != "fit" && l.Abbrev != "never":
+		return bad("abbrev", l.Abbrev)
+	case l.Frame != "ring" && l.Frame != "strip" && l.Frame != "none":
+		return bad("frame", l.Frame)
 	case utf8.RuneCountInString(l.Sep) > MaxSepLength:
 		return bad("sep", l.Sep)
 	case l.TurnS < 1 || l.TurnS > 10:
@@ -73,7 +79,7 @@ func (l Look) Validate() error {
 
 func (l Look) protocol() *protocol.DisplayLook {
 	return &protocol.DisplayLook{Font: l.Font, Top: l.Top, Bottom: l.Bottom, Score: l.Score, Alerts: l.Alerts,
-		Names: l.Names, Sep: l.Sep, TurnS: l.TurnS}
+		Names: l.Names, Sep: l.Sep, Abbrev: l.Abbrev, Frame: l.Frame, TurnS: l.TurnS}
 }
 
 // Look returns the look of all displays.
@@ -165,6 +171,15 @@ func (s *Service) loadLooks(ctx context.Context) error {
 	own := map[string]Look{}
 	if _, err := s.opts.Settings.GetSetting(ctx, SettingLookOwn, &own); err != nil {
 		return err
+	}
+	for k, o := range own { // stored before a field existed: its default
+		if o.Frame == "" {
+			o.Frame = DefaultLook().Frame
+		}
+		if o.Abbrev == "" {
+			o.Abbrev = DefaultLook().Abbrev
+		}
+		own[k] = o
 	}
 	s.mu.Lock()
 	s.look, s.lookOwn = &l, own

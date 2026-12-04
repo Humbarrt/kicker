@@ -15,7 +15,7 @@ import (
 
 // DisplayAnims are all the standard animations (spec 01 §10): the simulated displays have them all.
 var DisplayAnims = []string{"goal_for", "goal_against", "golden_goal", "win", "lose", "draw",
-	"shutout_win", "shutout_lose", "kickoff", "wake", "sleep"}
+	"shutout_win", "shutout_lose", "kickoff", "wake", "sleep", "comeback"}
 
 // displayInstance is the instance name of a simulated display.
 const displayInstance = "screen"

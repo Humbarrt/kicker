@@ -50,6 +50,21 @@ sensor home_goal
 expect anim away:shutout_win,home:shutout_lose
 expect display away finished 5:0 msg=winner
 
+# A comeback: two goals behind, then level – the side that levels plays comeback.
+start official
+expect anim home:kickoff,away:kickoff
+sensor home_goal                          # away scores: 0:1
+sensor home_goal                          # 0:2
+sensor away_goal                          # 1:2, an ordinary goal
+expect anim home:goal_for,away:goal_against
+sensor away_goal                          # 2:2
+expect anim home:comeback,away:goal_against
+sensor away_goal                          # 3:2: leading now, an ordinary goal again
+expect anim home:goal_for,away:goal_against
+sensor away_goal
+sensor away_goal
+expect anim home:win,away:lose
+
 # Time limit: the game clock runs on the displays, golden goal on a tie, a draw.
 start timed
 expect display home playing clock=5m0s/run

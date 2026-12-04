@@ -79,6 +79,11 @@ EXPORT int kd_anim(Screen* s, int len, uint32_t now, int variant) {
 	return variant < 0 ? s->display->anim(name, now) : s->display->anim(name, now, variant);
 }
 
+// an anim command with a pick (the same variant as the other displays)
+EXPORT int kd_anim_pick(Screen* s, int len, uint32_t now, uint32_t pick) {
+	return s->display->animPick(input(len), now, pick);
+}
+
 EXPORT int kd_animating(Screen* s, uint32_t now) { return s->display->animating(now); }
 EXPORT void kd_connected(Screen* s, int connected, uint32_t now) { s->display->setConnected(connected, now); }
 EXPORT void kd_asleep(Screen* s, int asleep, uint32_t now) { s->display->setAsleep(asleep, now); }

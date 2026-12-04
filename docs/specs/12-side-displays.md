@@ -43,6 +43,8 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
   | `names` | two players `together` (if they fit, else taking turns) or always `turns` | `together` |
   | `sep` | between two names, up to 5 characters (`" & "`, `" • "`, `" - "`, …) | `" & "` |
   | `turn_s` | seconds between things that take turns, 1–10 | 3 |
+  | `abbrev` | names with more words: `always` shortened ("Anna Peterson" → "Anna P.", "Jens Kurt Rowling" → "Jens K. R."), only when they don't `fit`, or `never` | `always` |
+  | `frame` | the side's colour on colour screens: `ring` around the picture, a `strip` above it, or `none` | `ring` |
 
   One look for all displays (Settings → Table → Side displays, setting `display_look`), and optionally an own one per display on its module card (setting `display_look_own`, by `uid/instance`; API `GET/PUT/DELETE /api/settings/display-look/{uid}/{instance}`).
 
@@ -135,14 +137,26 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
   |---|---|---|
   | `goal_for` burst | 2.2 s | a flash, three rings out of the own score, the new number blinks |
   | `goal_for` flip | 1.6 s | the own number rolls up to the new one, then sparks |
+  | `goal_for` slot machine | 1.8 s | the own number spins like a reel through random numbers and stops on the new one; the reel's window flashes |
+  | `goal_for` net | 2 s | a ball flies into a net, the net bulges back and springs, then fades over the new score |
   | `goal_against` | 1.5 s | the screen shakes under a dimmed flash, then the opponent's number rolls in |
-  | `golden_goal` | 2.5 s | a pulsing frame and the words, inverted every 300 ms |
+  | `goal_against` jelly | 1.7 s | the opponent's new number drops in (pushing the old one out below), the score squashes and wobbles like jelly, two sweat drops fly off the own number |
+  | `golden_goal` | 2.5 s | a gold frame pulsing on an even beat, the words big and white (two lines when that's bigger) |
+  | `golden_goal` heartbeat | 2.5 s | an ECG line is written across the bottom, the gold frame beats on its peaks |
   | `win` | 3 s | a flash, then confetti over the final score |
-  | `lose` | 2 s | the layout sinks and dims, then comes back |
-  | `draw` | 2 s | the two side colours close in, the word, they open on the score |
+  | `win` fireworks | 3 s | rockets rise and burst over the dimmed final score |
+  | `win` trophy | 3 s | a gold trophy rises, a shine sweeps over it, stars twinkle |
+  | `lose` | 2 s | only the score sinks, dithering to black, all the way down behind the bottom line (which keeps its text), and comes back in from above |
+  | `lose` rain | 2.4 s | a small cloud drifts over the own number and rains on it; the number dims while it's wet |
+  | `draw` rainbow | 2.4 s | a rainbow washes over the screen; behind it the word appears |
+  | `draw` dove | 3.2 s | the screen dithers to black, a white dove flies across pulling the word (as big as the rainbow's) on a string, lets it go in the middle |
   | `shutout_win` / `shutout_lose` | 3 s | the 0 (the opponent's / the own one) cracks and falls apart in pieces |
   | `kickoff` | 1.2 s | a ball bounces in and opens into a ring that uncovers the score |
+  | `kickoff` whistle | 1.2 s | a whistle shakes and sends out sound rings, the score fades in under them |
   | `wake` / `sleep` | 0.8 s | an old TV: a line opens to the screen and it fades in / the other way round |
+  | `sleep` Zzz | 1.4 s | the layout fades while three growing z's float up |
+  | `comeback` | 2 s | speed lines whizz past, "Comeback!" shoots in, then the levelled score (spec 01: a goal that levels after being 2 or more behind; text key `comeback`) |
+  | `shutout_win` bowling | 2.6 s | a bowling ball rolls in and knocks the 0 away, spinning |
 
   Canvas gained `line`, `circle` (ring), `disc`, `invert`, a `View` (shifted and clipped drawing) and a 4×4 dither (`bayer`, fades on mono). Tests: variants, the end of an animation, sleep and wake, and 3 frames (15/45/75 %) of every animation and variant as snapshots at 128×64 and 128×32 (120 snapshots in all). Benchmark (`test_anim_bench`, the best of 3 per frame, -O1 on x86): worst frame 0.03 ms at 128×64 mono, about 0.7 ms at 320×240 RGB565 – on the RP2350 (very roughly 30–50× slower) the colour sizes would be at the 33 ms edge, so the colour task gets fast paths (direct `fillRect`/`clear`, no virtual call per pixel).
 
@@ -197,4 +211,8 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 - **C. Look:** dark background, the side color as the accent, the score huge; bold, short animations. Approved, for rectangular screens.
 - **D. Monochrome first:** get it working on small black-and-white screens, then add color and make use of more pixels. Pictures 64 px on color screens, none on mono.
 - **E. Display text overrides** (§3.2): in M2. Approved.
+- **J. Both sides play the same variant** (2026-12-04): animations both sides play for one event (kickoff, draw, golden goal; sleep and wake) show the same variant on every display. The engine sends a pick with the animation (the event's seq + 1, the same for both sides); for sleep / wake the displays service sends `anim sleep` / `anim wake` with a counted pick when the table falls asleep / wakes up. The display core: `animPick` (spec 01 §10).
+- **H. Nothing left to chance** (2026-12-04): what an animation shows doesn't depend on a random draw. Few elements are placed by hand (the trophy's stars, the rain's drops, the fireworks show, the comeback's speed lines, the flip's sparks); many small ones (confetti, the shatter's pieces, the slot machine's numbers) come from one fixed seed that was checked once. Only *which* variant plays is random.
+- **I. Anti-aliased text, only with the smooth look** (2026-12-04): the Inter fonts (smooth text, the score digits) are stored with 4-bit coverage. With the look `font: smooth` they are blended on colour screens; with `pixel` (and on mono screens) they are drawn hard – coverage 8 and up, the same pixels as before. Smooth text goes up to 48 px; bigger text is scaled up from the 48 px font only, interpolated and sharpened back to about one pixel of soft edge (small fonts scaled up looked washed out and lumpy). The pixel font stays blocky on purpose. Flash: about 750 KB on the RP2040 (2 MB), the browser build 725 KB (176 KB gzipped).
+- **G. Text is always white on black** (2026-12-04): side colours made text unreadable for some colours. The side's colour goes around the picture or above it (look `frame`), and animations use colours for effects only (rings, sparks, confetti, panels). The score and the clock keep their colon in the middle, whatever the numbers, and two names keep their separator in the middle when both sides fit. Big texts (golden goal, draw, the side's name) grow with the screen: the fonts end at 32 px, so they are drawn 2–6× (pixel doubling) on large screens – anti-aliased large fonts come with the colour layouts.
 - **F. Look options** (§3.0): font, what the lines show, scores, alerts, names, separator and turn time are configurable, for all displays and per display. Approved.

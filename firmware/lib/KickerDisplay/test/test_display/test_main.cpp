@@ -84,6 +84,9 @@ static const char* kCfgSep = R"({"team":{"name":"Red Devils","col":"#c0392b"},"l
 static const char* kCfgEmpty = R"({"team":{"name":"Red Devils","col":"#c0392b"},"look":{"top":["none"],"bottom":["none"]}})";
 static const char* kCfgDe = R"({"team":{"name":"Heim","col":"#c0392b"},"lang":"de","txt":{"waiting":"Warte auf Spieler","no_server":"Kein Server","paused":"Pause","winner":"Sieger","golden_goal":"Golden Goal","kickoff_in":"Anstoß in","unknown_coin":"Unbekannte Münze"}})";
 
+static const char* kCfgNever = R"({"team":{"name":"Red Devils","col":"#c0392b"},"look":{"abbrev":"never"}})";
+static const char* kCfgFit = R"({"team":{"name":"Red Devils","col":"#c0392b"},"look":{"abbrev":"fit"}})";
+#define WORDS R"("pl":[{"n":"Anna Peterson","col":"#e4572e","img":null},{"n":"J\u00fcrgen \u00d6lmann","col":"#29335c","img":null}])"
 #define TWO R"("pl":[{"n":"Anna","col":"#e4572e","img":null},{"n":"Ben","col":"#29335c","img":null}])"
 #define LONG R"("pl":[{"n":"Maximilian","col":"#e4572e","img":null},{"n":"Alexandra","col":"#29335c","img":null}])"
 
@@ -97,6 +100,11 @@ static const Case kCases[] = {
     {"playing_long_names_turn", 0, 0, kCfg, R"({"ph":"playing","s":[10,9],)" LONG R"(})", 3000, true},
     {"playing_own_score", 0, 0, kCfgOwn, R"({"ph":"playing","s":[3,2],)" TWO R"(})", 0, true},
     {"playing_clock", 0, 0, kCfg, R"({"ph":"playing","s":[1,0],)" TWO R"(,"clk":{"left_ms":185000,"run":true}})", 4500, true},
+    {"names_short", 0, 0, kCfg, R"({"ph":"playing","s":[1,0],)" WORDS R"(})", 0, true},
+    {"names_fit", 0, 0, kCfgFit, R"({"ph":"playing","s":[1,0],)" WORDS R"(})", 0, true},
+    {"names_never", 0, 0, kCfgNever, R"({"ph":"playing","s":[1,0],)" WORDS R"(})", 0, true},
+    {"playing_two_digits", 0, 0, kCfg, R"({"ph":"playing","s":[10,3],)" TWO R"(,"clk":{"left_ms":65000,"run":false}})", 0, true},
+    {"playing_two_digits_opp", 0, 0, kCfg, R"({"ph":"playing","s":[3,10],)" TWO R"(,"clk":{"left_ms":605000,"run":false}})", 0, true},
     {"paused", 0, 0, kCfg, R"({"ph":"paused","s":[3,2],)" TWO R"(,"msg":"paused"})", 0, true},
     {"paused_turn", 0, 0, kCfg, R"({"ph":"paused","s":[3,2],)" TWO R"(,"msg":"paused"})", 3000, true},
     {"golden_goal", 0, 0, kCfg, R"({"ph":"playing","s":[4,4],)" TWO R"(,"msg":"golden_goal"})", 0, true},
@@ -199,10 +207,36 @@ static void test_anims() {
 	// sleep plays, then the screen is dark; wake plays
 	d.setAsleep(true, 30000);
 	TEST_ASSERT_EQUAL_STRING("sleep", d.animName().c_str());
-	d.render(31000);
+	d.render(32000); // after the longest sleep variant
 	for (int i = 0; i < canvas.bufferSize(); i++) TEST_ASSERT_EQUAL_UINT8(0, canvas.buffer()[i]);
 	d.setAsleep(false, 40000);
 	TEST_ASSERT_EQUAL_STRING("wake", d.animName().c_str());
+}
+
+// two displays (different random state) that get the same picks play the same variants
+static void test_anim_pick() {
+	MonoCanvas c1(128, 64), c2(128, 32);
+	Display a(c1), b(c2);
+	a.seed(1);
+	b.seed(99);
+	for (uint32_t pick = 1; pick < 30; pick++) {
+		TEST_ASSERT_TRUE(a.animPick("goal_for", pick * 1000, pick));
+		TEST_ASSERT_TRUE(b.animPick("goal_for", pick * 1000, pick));
+		TEST_ASSERT_EQUAL(a.animVariant(), b.animVariant());
+	}
+	TEST_ASSERT_FALSE(a.animPick("fireworks", 50000, 3));
+	// the module's sleep starts a random variant; the server's pick a moment later switches it
+	a.setAsleep(true, 60000);
+	b.setAsleep(true, 60000);
+	a.animPick("sleep", 60100, 5);
+	b.animPick("sleep", 60100, 5);
+	TEST_ASSERT_EQUAL(a.animVariant(), b.animVariant());
+	TEST_ASSERT_TRUE(a.animating(60100 + Display::duration("sleep", a.animVariant()) - 200)); // kept its start
+	// the pick first, then the module's wake: no restart with another variant
+	a.animPick("wake", 70000, 6);
+	a.setAsleep(false, 70050);
+	TEST_ASSERT_EQUAL_STRING("wake", a.animName().c_str());
+	TEST_ASSERT_FALSE(a.asleep());
 }
 
 // the state before and after each animation, as the server sends them
@@ -223,6 +257,7 @@ static const AnimCase kAnimCases[] = {
     {"kickoff", R"({"ph":"pregame","s":[0,0],)" TWO R"(})", R"({"ph":"playing","s":[0,0],)" TWO R"(})"},
     {"wake", R"({"ph":"playing","s":[3,2],)" TWO R"(})", nullptr},
     {"sleep", R"({"ph":"playing","s":[3,2],)" TWO R"(})", nullptr},
+    {"comeback", R"({"ph":"playing","s":[1,2],)" TWO R"(})", R"({"ph":"playing","s":[2,2],)" TWO R"(})"},
 };
 static const int kFrames[] = {15, 45, 75}; // percent of the animation
 
@@ -293,6 +328,7 @@ int main() {
 	RUN_TEST(test_fonts_fit);
 	RUN_TEST(test_snapshots);
 	RUN_TEST(test_anims);
+	RUN_TEST(test_anim_pick);
 	RUN_TEST(test_anim_snapshots);
 	RUN_TEST(test_anim_bench);
 	return UNITY_END();

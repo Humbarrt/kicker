@@ -192,7 +192,7 @@
 				<label class="block"><span class="label">{t('lab.variant')}</span>
 					<select class="input w-auto" bind:value={variant}>
 						<option value={-1}>{t('lab.variant.random')}</option>
-						{#each [0, 1, 2] as v (v)}<option value={v}>{v + 1}</option>{/each}
+						{#each Array.from({ length: Math.max(1, ...anims.map((a) => a.variants)) }, (_, i) => i) as v (v)}<option value={v}>{v + 1}</option>{/each}
 					</select></label>
 				<div class="flex flex-wrap gap-2">
 					<button class="btn btn-sm" onclick={() => sleep(true)}>{t('lab.sleep')}</button>

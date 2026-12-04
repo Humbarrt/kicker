@@ -13,6 +13,7 @@ type Exports = {
 	kd_config(s: number, len: number): number;
 	kd_state(s: number, len: number, now: number): number;
 	kd_anim(s: number, len: number, now: number, variant: number): number;
+	kd_anim_pick(s: number, len: number, now: number, pick: number): number;
 	kd_animating(s: number, now: number): number;
 	kd_connected(s: number, connected: number, now: number): void;
 	kd_asleep(s: number, asleep: number, now: number): void;
@@ -94,6 +95,10 @@ export class Screen {
 	/** variant -1 = picked at random, like a real display; false = an unknown name. */
 	anim(name: string, at = now(), variant = -1): boolean {
 		return this.#core.x.kd_anim(this.#p, this.#core.put(name), at, variant) === 1;
+	}
+	/** An anim command with a pick: the same variant as every display that gets the same pick. */
+	animPick(name: string, pick: number, at = now()): boolean {
+		return this.#core.x.kd_anim_pick(this.#p, this.#core.put(name), at, pick >>> 0) === 1;
 	}
 	animating(at = now()) {
 		return this.#core.x.kd_animating(this.#p, at) === 1;

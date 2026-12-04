@@ -19,7 +19,7 @@ OUT = os.path.join(ROOT, "src", "kicker_display", "fonts.cpp")
 
 # Latin-1 and Latin Extended-A (German, French, Spanish, Polish, Turkish, Czech, …), the ellipsis.
 TEXT_CHARS = [c for c in range(0x20, 0x7F)] + [c for c in range(0xA0, 0x180)] + [0x2022, 0x2026]
-SMOOTH_LINES = [8, 12, 16, 24, 32]  # line heights of the smooth fonts, like the pixel fonts
+SMOOTH_LINES = [8, 12, 16, 24, 32, 48]  # line heights of the smooth fonts (the pixel fonts end at 32)
 TEXT_FONTS = ["spleen-5x8", "spleen-6x12", "spleen-8x16", "spleen-12x24", "spleen-16x32"]
 DIGITS = "0123456789:-"
 DIGIT_HEIGHTS = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96, 112, 128]
@@ -81,7 +81,7 @@ def add_bullet(ascent, glyphs):
 
 
 def render_smooth(path, line):
-    """Inter at a line height: (ascent, descent, glyphs), thresholded to 1 bit."""
+    """Inter at a line height: (ascent, descent, glyphs), 4-bit coverage (0–15) per pixel."""
     size = line
     while size > 4:
         font = ImageFont.truetype(path, size)
@@ -101,13 +101,13 @@ def render_smooth(path, line):
         w, h = r - l, b - t
         img = Image.new("L", (w, h), 0)
         ImageDraw.Draw(img).text((-l, -t), ch, font=font, fill=255, anchor="ls")
-        rows = [[1 if img.getpixel((x, y)) >= 128 else 0 for x in range(w)] for y in range(h)]
+        rows = [[alpha(img.getpixel((x, y))) for x in range(w)] for y in range(h)]
         glyphs[cp] = Glyph(cp, w, h, l, -t, adv, rows)
     return a, d, glyphs
 
 
 def render_digits(path, cap):
-    """Inter digits with the cap height of '0' = cap px, thresholded; returns (ascent, glyphs)."""
+    """Inter digits with the cap height of '0' = cap px, 4-bit coverage; returns (ascent, glyphs)."""
     size = cap
     while True:  # the font size whose '0' is cap pixels tall
         font = ImageFont.truetype(path, size)
@@ -122,19 +122,28 @@ def render_digits(path, cap):
         w, h = max(1, r - l), max(1, b - t)
         img = Image.new("L", (w, h), 0)
         ImageDraw.Draw(img).text((-l, -t), ch, font=font, fill=255, anchor="ls")
-        rows = [[1 if img.getpixel((x, y)) >= 128 else 0 for x in range(w)] for y in range(h)]
+        rows = [[alpha(img.getpixel((x, y))) for x in range(w)] for y in range(h)]
         a = adv if ch.isdigit() else int(round(font.getlength(ch)))
         xoff = (a - w) // 2 if ch.isdigit() else l  # centred in the tabular width
         glyphs[ord(ch)] = Glyph(ord(ch), w, h, xoff, -t, a, rows)
     return cap, glyphs
 
 
-def emit(name, ascent, descent, line, glyphs, cps, out, data):
+def alpha(v):
+    """8-bit coverage → 4 bits. A mono screen draws 8 and up (the same pixels as a 50 % threshold)."""
+    return int(v / 17 + 0.5)
+
+
+def emit(name, ascent, descent, line, glyphs, cps, out, data, bpp=1):
     present = [g for g in (glyphs.get(c) for c in cps) if g is not None]
     out.append(f"const Glyph {name}_glyphs[] = {{")
     for g in present:
         off = len(data)
         for row in g.rows:
+            if bpp == 4:  # two pixels a byte, the left one in the high nibble
+                for x in range(0, g.w, 2):
+                    data.append((row[x] << 4) | (row[x + 1] if x + 1 < g.w else 0))
+                continue
             for x in range(0, g.w, 8):
                 byte = 0
                 for k in range(8):
@@ -143,7 +152,7 @@ def emit(name, ascent, descent, line, glyphs, cps, out, data):
                 data.append(byte)
         out.append(f"\t{{0x{g.cp:04X}, {g.w}, {g.h}, {g.xoff}, {g.top}, {g.adv}, {off}}},")
     out.append("};")
-    return f"{{\"{name}\", {name}_bits, {name}_glyphs, {len(present)}, 1, {ascent}, {descent}, {line}}}"
+    return f"{{\"{name}\", {name}_bits, {name}_glyphs, {len(present)}, {bpp}, {ascent}, {descent}, {line}}}"
 
 
 def main():
@@ -152,7 +161,7 @@ def main():
         ascent, descent, glyphs = render_smooth(os.path.join(FONTS, "Inter-SemiBold.otf"), line)
         name = f"inter_{line}"
         data, body = [], []
-        decl = emit(name, ascent, descent, line, glyphs, TEXT_CHARS, body, data)
+        decl = emit(name, ascent, descent, line, glyphs, TEXT_CHARS, body, data, bpp=4)
         out.append(f"static const uint8_t {name}_bits[] = {{{', '.join(str(b) for b in data) or '0'}}};")
         out += [l.replace("const Glyph", "static const Glyph", 1) if l.startswith("const Glyph") else l for l in body]
         fonts_smooth.append(decl)
@@ -170,7 +179,7 @@ def main():
         ascent, glyphs = render_digits(os.path.join(FONTS, "Inter-Bold.otf"), cap)
         name = f"digits_{cap}"
         data, body = [], []
-        decl = emit(name, ascent, 0, cap, glyphs, [ord(c) for c in DIGITS], body, data)
+        decl = emit(name, ascent, 0, cap, glyphs, [ord(c) for c in DIGITS], body, data, bpp=4)
         out.append(f"static const uint8_t {name}_bits[] = {{{', '.join(str(b) for b in data)}}};")
         out += [l.replace("const Glyph", "static const Glyph", 1) if l.startswith("const Glyph") else l for l in body]
         fonts_digits.append(decl)

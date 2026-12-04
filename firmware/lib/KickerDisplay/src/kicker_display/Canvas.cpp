@@ -115,6 +115,17 @@ void Canvas::circle(int cx, int cy, int r, Color c, int thick) {
 
 void Canvas::disc(int cx, int cy, int r, Color c) { circle(cx, cy, r, c, r + 1); }
 
+void Canvas::blend(int x, int y, Color c, int a) {
+	if (a <= 0) return;
+	if (a >= 15 || mono()) {
+		if (a >= 8) set(x, y, c);
+		return;
+	}
+	Color d = get(x, y);
+	auto mix = [a](int from, int to) { return (uint8_t)(from + (to - from) * a / 15); };
+	set(x, y, Color::rgb(mix(d.r, c.r), mix(d.g, c.g), mix(d.b, c.b)));
+}
+
 void Canvas::invert(int x, int y, int w, int h) {
 	for (int j = y; j < y + h; j++)
 		for (int i = x; i < x + w; i++) {
@@ -130,13 +141,19 @@ View::View(Canvas& t, int dx, int dy, int cx, int cy, int cw, int ch)
 }
 View::View(Canvas& t, int dx, int dy) : View(t, dx, dy, 0, 0, t.width(), t.height()) {}
 
+View View::inset(Canvas& t, int x, int y, int w, int h) {
+	View v(t, x, y, x, y, w, h);
+	v.w_ = w, v.h_ = h;
+	return v;
+}
+
 void View::set(int x, int y, Color c) {
 	x += dx_, y += dy_;
 	if (!clipped(x, y)) t_.set(x, y, c);
 }
 Color View::get(int x, int y) const {
 	x += dx_, y += dy_;
-	return clipped(x, y) || x < 0 || y < 0 || x >= w_ || y >= h_ ? Color::rgb(0, 0, 0) : t_.get(x, y);
+	return clipped(x, y) || x < 0 || y < 0 || x >= t_.width() || y >= t_.height() ? Color::rgb(0, 0, 0) : t_.get(x, y);
 }
 void View::clear(Color c) { t_.fillRect(cx_, cy_, cw_, ch_, c); }
 

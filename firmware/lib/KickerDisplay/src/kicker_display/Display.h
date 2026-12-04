@@ -30,6 +30,8 @@ struct Look {
 	bool namesTurns = false;                        // names: "together" or "turns"
 	std::string sep = " & ";                        // between two names
 	uint32_t turnMs = 3000;                         // turn_s
+	char abbrev = 'a';                              // names with more words: 'a'lways "Anna P.", 'f'it, 'n'ever
+	char frame = 'r';                               // the side's colour (colour screens): 'r'ing, 's'trip, 'n'one
 
 	void merge(JsonObjectConst d); // the keys d has
 };
@@ -50,6 +52,11 @@ public:
 	// again; false = an unknown name (the firmware nacks it). A new animation replaces a running one.
 	bool anim(const std::string& name, uint32_t now);
 	bool anim(const std::string& name, uint32_t now, int variant); // a fixed variant (lab, tests)
+	// an anim command with a pick (spec 01 §10): the variant follows from the number, so every
+	// display that gets the same pick plays the same variant (both sides of a kickoff, a draw…).
+	// If it already plays that animation (sleep / wake, started by the module's own sleep / wake)
+	// for less than a second, it switches to the picked variant.
+	bool animPick(const std::string& name, uint32_t now, uint32_t pick);
 	bool animating(uint32_t now) const;
 	void seed(uint32_t s) { rng_ = s ? s : 1; } // variant picks and particles
 
@@ -88,6 +95,7 @@ private:
 	int prevScore_[2] = {0, 0}; // before the last change of the score
 	uint32_t scoreAt_ = 0;     // when it changed
 	const int* shown_ = score_; // the score that is drawn (animations show the one before)
+	bool hideScore_ = false;    // the layout without the score (animations draw it themselves)
 	Player players_[2];
 	int playerCount_ = 0;
 	bool hasClock_ = false, clockRuns_ = false;
@@ -103,6 +111,7 @@ private:
 		uint32_t seed = 0;
 	} anim_;
 	std::map<std::string, int> lastVariant_;
+	std::map<std::string, int> lastPicked_; // by animPick: the same history on every display
 	uint32_t rng_ = 0x9e3779b9;
 	uint32_t random();
 
@@ -114,6 +123,7 @@ private:
 	struct Slot {
 		std::string text;
 		bool alert = false;
+		std::string pivot; // stays in the middle: the clock's colon, the names' separator
 	};
 	Slot slot(const std::vector<std::string>& prefs, uint32_t now, int width, int lineH) const;
 	std::string players(uint32_t now, int width, const Font& f) const;
@@ -144,14 +154,30 @@ private:
 	void animGoldenGoal(uint32_t t);
 	void animWin(uint32_t t);
 	void animLose(uint32_t t);
-	void animDraw(uint32_t t);
+	void animDrawRainbow(uint32_t t);
+	void animDrawDove(uint32_t t);
 	void animShutout(uint32_t t, bool win);
 	void animKickoff(uint32_t t);
 	void animWake(uint32_t t, bool wake);
+	// more variants (AnimMore.cpp)
+	void animGoalSlot(uint32_t t);
+	void animGoalNet(uint32_t t);
+	void animGoalJelly(uint32_t t);
+	void animGoldenHeart(uint32_t t);
+	void animWinFireworks(uint32_t t);
+	void animWinTrophy(uint32_t t);
+	void animLoseRain(uint32_t t);
+	void animShutoutBowl(uint32_t t);
+	void animKickoffWhistle(uint32_t t);
+	void animSleepZzz(uint32_t t);
+	void animComeback(uint32_t t);
 	void fadeTo(int level); // keeps the pixels whose dither threshold is below level (0–16)
+	void fadeRect(int x, int y, int w, int h, int level);
 	void drawCentered(const Font& f, int y, const std::string& s, Color col, int x = 0, int w = -1);
 	void drawBand(int y, int h, const Slot& s);
-	void drawBigText(int y, int h, const std::string& s, Color col);
+	void drawBigText(int y, int h, const std::string& s, Color col, const std::string& pivot = "");
+	void drawFramed(uint32_t now, bool anim); // the side's colour around (look frame), the rest inside
+	int frameWidth() const;
 };
 
 // the English defaults of the texts (spec 01 §10), used until a config brings others

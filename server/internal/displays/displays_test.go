@@ -282,7 +282,7 @@ func TestTexts(t *testing.T) {
 	}
 	for _, f := range []func(*Look){
 		func(l *Look) { l.Score = "theirs" }, func(l *Look) { l.Font = "comic" }, func(l *Look) { l.Sep = "------" },
-		func(l *Look) { l.TurnS = 0 }, func(l *Look) { l.Top = nil }, func(l *Look) { l.Bottom = []string{"ads"} },
+		func(l *Look) { l.TurnS = 0 }, func(l *Look) { l.Frame = "rainbow" }, func(l *Look) { l.Abbrev = "sometimes" }, func(l *Look) { l.Top = nil }, func(l *Look) { l.Bottom = []string{"ads"} },
 	} {
 		bad := DefaultLook()
 		f(&bad)
@@ -298,5 +298,30 @@ func TestTexts(t *testing.T) {
 	}
 	if got := r.settle(t); !has(got, `"waiting":"Warte auf Spieler"`) {
 		t.Errorf("back to the translation: %v", got)
+	}
+}
+
+// Both sides play the same variant of a shared animation: the pick goes along, and falling asleep
+// / waking up sends the same pick to every display.
+func TestSamePick(t *testing.T) {
+	all := []string{"kickoff", "sleep", "wake"}
+	r := newRig(t, screen("d1", "home", all...), screen("d2", "away", all...))
+	r.SetViews(engine.DisplayView{}, engine.DisplayView{}, true)
+	r.settle(t)
+	r.Animate(engine.Animate{Side: engine.Home, Name: engine.AnimKickoff, Pick: 7})
+	r.Animate(engine.Animate{Side: engine.Away, Name: engine.AnimKickoff, Pick: 7})
+	got := r.settle(t)
+	if !has(got, `d1 anim {"name":"kickoff","pick":7}`) || !has(got, `d2 anim {"name":"kickoff","pick":7}`) {
+		t.Errorf("kickoff: %v", got)
+	}
+	r.SetViews(engine.DisplayView{}, engine.DisplayView{}, false)
+	got = r.settle(t)
+	if !has(got, `d1 anim {"name":"sleep","pick":1}`) || !has(got, `d2 anim {"name":"sleep","pick":1}`) {
+		t.Errorf("sleep: %v", got)
+	}
+	r.SetViews(engine.DisplayView{}, engine.DisplayView{}, true)
+	got = r.settle(t)
+	if !has(got, `d1 anim {"name":"wake","pick":2}`) || !has(got, `d2 anim {"name":"wake","pick":2}`) {
+		t.Errorf("wake: %v", got)
 	}
 }

@@ -193,13 +193,22 @@ const (
 	AnimShutoutWin  = "shutout_win"
 	AnimShutoutLose = "shutout_lose"
 	AnimKickoff     = "kickoff"
+	AnimSleep       = "sleep" // played by the displays themselves; the server only sends which variant
+	AnimWake        = "wake"
+	AnimComeback    = "comeback" // a goal that levels after being ComebackFrom goals behind
 )
+
+// ComebackFrom is how far behind a side must have been for its levelling goal to be a comeback.
+const ComebackFrom = 2
 
 // Animate plays an animation on a side's displays. A display that lacks a shutout animation
 // plays win/lose instead (the displays service decides, it knows what each display has).
 type Animate struct {
 	Side Side
 	Name string
+	// Pick makes the displays of both sides play the same variant of an animation they both play
+	// (kickoff, draw, golden goal): the same number for one event (spec 12 §4.3), from its seq.
+	Pick uint32
 }
 
 func (Animate) isEffect() {}
@@ -209,11 +218,13 @@ func (Animate) isEffect() {}
 // and edits don't animate; a goal that ends the game plays the end, not the goal.
 func animations(g *Game, events []Event) []Effect {
 	var out []Effect
+	var pick uint32
 	both := func(name string) {
-		out = append(out, Animate{Side: Home, Name: name}, Animate{Side: Away, Name: name})
+		out = append(out, Animate{Side: Home, Name: name, Pick: pick}, Animate{Side: Away, Name: name, Pick: pick})
 	}
 	var goal *Event
 	for i, e := range events {
+		pick = uint32(e.Seq) + 1 // never 0 (= the display picks)
 		switch e.Type {
 		case EvGameStarted:
 			both(AnimKickoff)
@@ -236,7 +247,31 @@ func animations(g *Game, events []Event) []Effect {
 		}
 	}
 	if goal != nil {
-		out = append(out, Animate{Side: goal.Side, Name: AnimGoalFor}, Animate{Side: goal.Side.Other(), Name: AnimGoalAgainst})
+		name := AnimGoalFor
+		if comeback(g, goal.Side) {
+			name = AnimComeback
+		}
+		out = append(out, Animate{Side: goal.Side, Name: name}, Animate{Side: goal.Side.Other(), Name: AnimGoalAgainst})
 	}
 	return out
+}
+
+// comeback tells whether side s just levelled the game after being ComebackFrom or more behind.
+func comeback(g *Game, s Side) bool {
+	if g.Score(s) != g.Score(s.Other()) {
+		return false
+	}
+	diff, worst := 0, 0 // s's goals minus the other side's, as the game went
+	for _, gl := range g.Goals {
+		if gl.Voided {
+			continue
+		}
+		if gl.Side == s {
+			diff++
+		} else {
+			diff--
+		}
+		worst = min(worst, diff)
+	}
+	return -worst >= ComebackFrom
 }

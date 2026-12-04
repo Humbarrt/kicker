@@ -4,13 +4,14 @@
 
 namespace kd {
 
-// A glyph's bitmap starts `top` pixels above the baseline and `xoff` pixels right of the pen;
-// rows are packed MSB first, each row padded to whole bytes.
+// A glyph's bitmap starts `top` pixels above the baseline and `xoff` pixels right of the pen.
+// 1 bit per pixel: rows packed MSB first, each row padded to whole bytes. 4 bits (anti-aliased):
+// coverage 0–15, two pixels a byte (the left one in the high nibble), rows padded to whole bytes.
 struct Glyph {
 	uint16_t cp;  // Unicode code point
 	uint8_t w, h;
 	int8_t xoff;
-	int8_t top;
+	int16_t top;
 	uint8_t adv;  // how far the pen moves
 	uint32_t off; // into Font::bits
 };
@@ -20,7 +21,7 @@ struct Font {
 	const uint8_t* bits;
 	const Glyph* glyphs; // sorted by cp
 	uint16_t count;
-	uint8_t bpp;         // 1 (4 = anti-aliased, color screens)
+	uint8_t bpp;         // 1 (the pixel fonts) or 4 (anti-aliased: Inter text and the digits)
 	uint8_t ascent, descent;
 	uint8_t lineHeight;
 

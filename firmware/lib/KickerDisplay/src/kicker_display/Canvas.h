@@ -32,6 +32,8 @@ public:
 	void circle(int cx, int cy, int r, Color c, int thick = 1); // a ring
 	void disc(int cx, int cy, int r, Color c);                 // filled
 	void invert(int x, int y, int w, int h);                   // light ↔ dark (mono: on ↔ off)
+	// c over what is there, with coverage a of 0–15 (anti-aliased text); mono: on from 8
+	void blend(int x, int y, Color c, int a);
 
 protected:
 	int w_, h_;
@@ -73,6 +75,8 @@ class View : public Canvas {
 public:
 	View(Canvas& target, int dx, int dy, int cx, int cy, int cw, int ch);
 	View(Canvas& target, int dx = 0, int dy = 0);
+	// a smaller canvas inside the target: (0, 0) is the target's (x, y)
+	static View inset(Canvas& target, int x, int y, int w, int h);
 	void set(int x, int y, Color c) override;
 	Color get(int x, int y) const override;
 	void clear(Color c) override; // only the clip rectangle

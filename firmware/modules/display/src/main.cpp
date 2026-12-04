@@ -101,8 +101,10 @@ public:
 		}
 		if (strcmp(name, "anim") == 0) {
 			const char* a = args["name"] | "";
+			uint32_t pick = args["pick"] | 0u; // the same variant as the other displays
 			Lock l;
-			if (!display.anim(a, now)) return kicker::Result::fail(kicker::nack::BadArgs, "unknown animation");
+			if (!(pick ? display.animPick(a, now, pick) : display.anim(a, now)))
+				return kicker::Result::fail(kicker::nack::BadArgs, "unknown animation");
 			return kicker::Result::ok();
 		}
 		if (strcmp(name, "brightness") == 0) {
