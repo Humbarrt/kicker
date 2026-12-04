@@ -529,7 +529,11 @@ func (s *Service) run(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	s.step(j, "", fmt.Sprintf("boot drive %s (%s) on USB %s", d.Dev, d.Chip, d.USBPath))
+	where := ""
+	if d.USBPath != "" { // macOS doesn't tell the port
+		where = " on USB " + d.USBPath
+	}
+	s.step(j, "", fmt.Sprintf("boot drive %s (%s)%s", d.Dev, d.Chip, where))
 	if err := s.write(ctx, j, d, u); err != nil {
 		return err
 	}

@@ -415,3 +415,31 @@ func TestRepositories(t *testing.T) {
 		}
 	}
 }
+
+// macOS: boot drives are mounted volumes; INFO_UF2.TXT names the chip, the file is copied on.
+func TestVolumeDrives(t *testing.T) {
+	root := t.TempDir()
+	mk := func(name, info string) {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if info != "" {
+			if err := os.WriteFile(filepath.Join(root, name, "INFO_UF2.TXT"), []byte(info), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mk("RPI-RP2", "UF2 Bootloader v3.0\nModel: Raspberry Pi RP2\nBoard-ID: RPI-RP2\n")
+	mk("RP2350", "UF2 Bootloader v1.0\nModel: Raspberry Pi RP2350\nBoard-ID: RP2350\n")
+	mk("Macintosh HD", "")
+	got := volumeDrives(root)
+	if len(got) != 2 || got[0].Chip != ChipRP2350 || got[1].Chip != ChipRP2040 || got[1].Dev != filepath.Join(root, "RPI-RP2") {
+		t.Fatalf("drives: %+v", got)
+	}
+	if err := copyToVolume(got[1].Dev, []byte("uf2")); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "RPI-RP2", "kicker.uf2")); string(b) != "uf2" {
+		t.Errorf("copied: %q", b)
+	}
+}

@@ -250,6 +250,9 @@ The milestone numbers are names, not positions: they stay the same so references
   - Task 4 (animations) done: all 11 standard animations in the display core, `goal_for` with two variants (burst, flip), never the same variant twice; snapshots of 3 frames each at 128×64 and 128×32, a frame benchmark (spec 12 §4.3).
   - Task 5 (in the browser) done: the core as WebAssembly (built with Zig, `make wasm`, checked in and checked in CI), SSE topic `sim_display`, the simulated displays drawn on canvases in the simulator panel, the display lab `/lab/display`, the text length check in the display texts form (spec 12 §3.6).
   - Task 6 (firmware) done, builds for all three boards, untested on hardware: `firmware/modules/display` – SSD1306/SH1106 over I²C on the RP2040-Zero and Pico W, ST7789 over SPI on the RP2350-Zero; protocol on core 0, drawing on core 1, the config kept in LittleFS, brightness, sleep/wake, identify, no_server (spec 12 §5).
+  - Refinements (2026-12-04): text white on black, side colour as ring/strip, centred colon and separator, shortened names, more animation variants and `comeback`, fixed layouts, anti-aliasing with the smooth look, the same variant on both sides (`pick`), a Pico 2 build.
+  - Task 7 (docs, e2e) done: `docs/displays.md` (building a display, wiring, screen settings, the simulator and the lab, the display core: API, screen drivers, layouts, adding animations, tests, the browser build, fonts, troubleshooting); e2e: the simulated displays through a game, the look, the text check, and every animation variant at every lab size without errors.
+  - Task 8 (bench test) postponed until the screens arrive. Next: the display as a generic-firmware component (spec 12 §9 K).
 
 ### M4: Phones (last)
 - Tauri app: pairing (mDNS / URL / QR), pinned TLS client, accounts per kicker.

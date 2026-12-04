@@ -159,7 +159,8 @@ func (o Options) playerRoutes(api *gin.RouterGroup) {
 		if !ok {
 			return
 		}
-		data, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<20))
+		bodyLimit(c, 8<<20)
+		data, err := io.ReadAll(c.Request.Body)
 		if err != nil {
 			fail(c, http.StatusRequestEntityTooLarge, "bad_image", "the picture must be smaller than 8 MB")
 			return

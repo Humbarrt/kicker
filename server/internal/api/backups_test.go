@@ -106,6 +106,19 @@ func TestBackupRoutes(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Disposition"), "kicker-backup-test-") {
 		t.Fatalf("download: %d %v", resp.StatusCode, resp.Header)
 	}
+	// an upload over the 64 KB API cap reaches the handler (bodyLimit): a big file that isn't a
+	// backup is refused as such, not as "missing"
+	{
+		var body bytes.Buffer
+		w := multipart.NewWriter(&body)
+		fw, _ := w.CreateFormFile("file", "big.age")
+		fw.Write(bytes.Repeat([]byte("x"), 300<<10))
+		w.Close()
+		_, b := do(admin, "POST", "/api/backups/upload", &body, w.FormDataContentType())
+		if strings.Contains(string(b), "missing") {
+			t.Errorf("a 300 KB upload was cut off by the 64 KB cap: %s", b)
+		}
+	}
 	upload := func(p string) (int, map[string]any) {
 		var body bytes.Buffer
 		w := multipart.NewWriter(&body)

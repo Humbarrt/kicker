@@ -60,7 +60,7 @@ func (o Options) backupsView(c *gin.Context) (BackupsView, error) {
 // restore stages an uploaded backup and restarts the server to swap it in (spec 10 §2). It is
 // used by Settings → Backups and by step 2 of the wizard.
 func (o Options) restore(c *gin.Context) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxRestoreUpload)
+	bodyLimit(c, MaxRestoreUpload)
 	file, err := c.FormFile("file")
 	if err != nil {
 		fail(c, http.StatusBadRequest, "invalid_input", "the backup file is missing")
@@ -173,7 +173,7 @@ func (o Options) backupRoutes(api *gin.RouterGroup) {
 	})
 	// An uploaded backup joins the list (the kicker's own location); restoring it is a second step.
 	g.POST("/upload", func(c *gin.Context) {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, backup.MaxUpload+1<<20)
+		bodyLimit(c, backup.MaxUpload+1<<20)
 		file, err := c.FormFile("file")
 		if err != nil {
 			fail(c, http.StatusBadRequest, "invalid_input", "the backup file is missing")

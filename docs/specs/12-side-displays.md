@@ -197,7 +197,7 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 5. WASM build of the core; virtual display module and SSE topic; canvases in the simulator panel; display lab page; text length check in the settings.
 6. Firmware `firmware/modules/display`: the SSD1306/SH1106 driver on the RP2040-Zero first, then ST7789 on the RP2350; flash cache, brightness, sleep; CI builds.
 7. Docs (`docs/displays.md`: building a display, the core's API for own designs) and e2e tests.
-8. Bench test on the real screen (owner).
+8. Bench test on the real screen (owner). **Postponed** (2026-12-04): the screens haven't arrived.
 
 ## 8. Done when
 1. In `kicker serve --sim`, both virtual displays follow a whole game – waiting, kickoff countdown, goals with animations, golden goal, win and shutout, pause, sleep, wake.
@@ -211,6 +211,7 @@ engine (spec 02 §10) ──effects──▶ table ──state / anim / config�
 - **C. Look:** dark background, the side color as the accent, the score huge; bold, short animations. Approved, for rectangular screens.
 - **D. Monochrome first:** get it working on small black-and-white screens, then add color and make use of more pixels. Pictures 64 px on color screens, none on mono.
 - **E. Display text overrides** (§3.2): in M2. Approved.
+- **K. Towards the generic firmware** (owner, 2026-12-04): "I do want to move more to general/generic firmware overall. Since it makes batching multiple functions into a single esp/pi possible." The display becomes a component of the generic firmware (spec 11 §6): the screen type, size and pins are set in the wiring editor, so one firmware per board drives any supported screen – also on a board that does other things (a goal gate and a display on one RP2040). `firmware/modules/display` stays as the fixed build until then. A later task, after the hardware tests.
 - **J. Both sides play the same variant** (2026-12-04): animations both sides play for one event (kickoff, draw, golden goal; sleep and wake) show the same variant on every display. The engine sends a pick with the animation (the event's seq + 1, the same for both sides); for sleep / wake the displays service sends `anim sleep` / `anim wake` with a counted pick when the table falls asleep / wakes up. The display core: `animPick` (spec 01 §10).
 - **H. Nothing left to chance** (2026-12-04): what an animation shows doesn't depend on a random draw. Few elements are placed by hand (the trophy's stars, the rain's drops, the fireworks show, the comeback's speed lines, the flip's sparks); many small ones (confetti, the shatter's pieces, the slot machine's numbers) come from one fixed seed that was checked once. Only *which* variant plays is random.
 - **I. Anti-aliased text, only with the smooth look** (2026-12-04): the Inter fonts (smooth text, the score digits) are stored with 4-bit coverage. With the look `font: smooth` they are blended on colour screens; with `pixel` (and on mono screens) they are drawn hard – coverage 8 and up, the same pixels as before. Smooth text goes up to 48 px; bigger text is scaled up from the 48 px font only, interpolated and sharpened back to about one pixel of soft edge (small fonts scaled up looked washed out and lumpy). The pixel font stays blocky on purpose. Flash: about 750 KB on the RP2040 (2 MB), the browser build 725 KB (176 KB gzipped).

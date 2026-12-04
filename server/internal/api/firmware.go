@@ -69,7 +69,7 @@ func (o Options) firmwareRoutes(api *gin.RouterGroup) {
 		status(c)
 	})
 	readFile := func(c *gin.Context) (string, []byte, bool) {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxFirmwareUpload)
+		bodyLimit(c, MaxFirmwareUpload)
 		fh, err := c.FormFile("file")
 		if err != nil {
 			fail(c, http.StatusBadRequest, "invalid_input", "the .uf2 file is missing")

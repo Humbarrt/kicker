@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -24,6 +25,7 @@ const (
 
 	ctxIdentity  = "kicker.identity"
 	ctxViaCookie = "kicker.via_cookie"
+	ctxRawBody   = "kicker.raw_body" // the request body before limitBody's cap
 )
 
 func secure(c *gin.Context) bool { return c.Request.TLS != nil }
@@ -85,12 +87,23 @@ func securityHeaders(c *gin.Context) {
 	c.Next()
 }
 
-// limitBody caps API request bodies at 64 KB; picture uploads set their own limit.
+// limitBody caps API request bodies at 64 KB. Uploads raise it with bodyLimit: a second
+// MaxBytesReader around the capped body can't lift the cap (a 700 KB firmware file failed as
+// "the .uf2 file is missing").
 func limitBody(c *gin.Context) {
-	if !(c.Request.Method == http.MethodPut && strings.HasSuffix(c.Request.URL.Path, "/avatar")) {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
-	}
+	c.Set(ctxRawBody, c.Request.Body)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 	c.Next()
+}
+
+// bodyLimit replaces the 64 KB cap of limitBody with n bytes (uploads: pictures, backups, firmware).
+func bodyLimit(c *gin.Context, n int64) {
+	raw, ok := c.Get(ctxRawBody)
+	body, _ := raw.(io.ReadCloser)
+	if !ok || body == nil {
+		body = c.Request.Body
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, body, n)
 }
 
 // identify resolves the session, if any.

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -38,8 +39,12 @@ type SysDrives struct{}
 
 var usbDevice = regexp.MustCompile(`^\d+-\d+(\.\d+)*$`)
 
-// List finds the boot drives (Linux; none elsewhere).
+// List finds the boot drives: Linux in sysfs, macOS mounted in /Volumes (development on a
+// laptop; none elsewhere).
 func (SysDrives) List() []Drive {
+	if runtime.GOOS == "darwin" {
+		return volumeDrives(VolumesRoot)
+	}
 	root := transport.ResolvedSysRoot()
 	entries, _ := os.ReadDir(filepath.Join(root, "block"))
 	var out []Drive
@@ -76,6 +81,9 @@ func (SysDrives) List() []Drive {
 // Write writes the blocks straight to the block device; without permission for it (no udev rule)
 // it mounts the drive with udisksctl and copies the file.
 func (s SysDrives) Write(ctx context.Context, d Drive, u UF2) error {
+	if strings.HasPrefix(d.Dev, VolumesRoot+"/") { // macOS: copy the file onto the mounted drive
+		return copyToVolume(d.Dev, u.Data)
+	}
 	err := writeRaw(d.Dev, u.Data)
 	if err == nil || !errors.Is(err, fs.ErrPermission) {
 		return err
@@ -136,4 +144,49 @@ func mountCopy(ctx context.Context, d Drive, data []byte) error {
 	_ = f.Sync()
 	_ = f.Close()
 	return err // the drive disappears when the chip reboots; no unmount needed
+}
+
+// VolumesRoot is where macOS mounts drives (a variable for the tests).
+var VolumesRoot = "/Volumes"
+
+// volumeDrives finds RP2 boot drives mounted under root: their INFO_UF2.TXT names the chip. macOS
+// gives no USB port, so an update takes the boot drive that appeared after the module restarted
+// (the only new one).
+func volumeDrives(root string) []Drive {
+	entries, _ := os.ReadDir(root)
+	var out []Drive
+	for _, e := range entries {
+		info, err := os.ReadFile(filepath.Join(root, e.Name(), "INFO_UF2.TXT"))
+		if err != nil {
+			continue
+		}
+		chip := ""
+		switch s := string(info); {
+		case strings.Contains(s, "RP2350"):
+			chip = ChipRP2350
+		case strings.Contains(s, "RPI-RP2"), strings.Contains(s, "RP2040"):
+			chip = ChipRP2040
+		}
+		if chip != "" {
+			out = append(out, Drive{Name: e.Name(), Dev: filepath.Join(root, e.Name()), Chip: chip})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// copyToVolume copies the UF2 file onto a mounted boot drive. The chip flashes it and restarts,
+// and the drive goes away – often before the copy is confirmed, so an error after the last byte
+// was written is not a failure.
+func copyToVolume(dir string, data []byte) error {
+	f, err := os.Create(filepath.Join(dir, "kicker.uf2"))
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	_ = f.Close() // the drive may already be gone
+	return nil
 }

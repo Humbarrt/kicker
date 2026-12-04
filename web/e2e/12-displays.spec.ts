@@ -95,3 +95,37 @@ test('side displays: texts, score and animations', async ({ page }) => {
 	await page.getByTestId('display-texts').getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByTestId('display-texts').getByRole('status')).toBeVisible();
 });
+
+// The display lab draws every animation and every variant at every screen size, without errors
+// (spec 12 §8.2).
+test('display lab: every animation at every size', async ({ page }) => {
+	test.setTimeout(120_000); // 25 variants × 7 screens
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+	await page.goto('/lab/display');
+	await expect(page.getByTestId('lab-canvas')).toHaveCount(2);
+	for (const id of ['160x80', '240x135', '320x170', '320x240', '480x320']) await page.getByTestId(`lab-size-${id}`).check();
+	await expect(page.getByTestId('lab-canvas')).toHaveCount(7);
+	await page.getByTestId('lab-pause').click();
+	const frames = () => page.getByTestId('lab-canvas').evaluateAll((cs) => (cs as HTMLCanvasElement[]).map((c) => c.toDataURL()));
+	const buttons = page.locator('[data-testid^="lab-anim-"]');
+	// each button: the name, and "×n" if it has n variants
+	const anims = await buttons.evaluateAll((bs) =>
+		bs.map((b) => ({ name: b.getAttribute('data-testid')!.slice('lab-anim-'.length), n: Number(/×(\d+)/.exec(b.textContent ?? '')?.[1] ?? 1) }))
+	);
+	expect(anims.map((a) => a.name)).toContain('comeback');
+	const variants = page.getByRole('combobox', { name: 'Variant' });
+	for (const { name, n } of anims) {
+		for (let v = 0; v < n; v++) {
+			await variants.selectOption({ index: v + 1 }); // after "Random"
+			const before = await frames();
+			await page.getByTestId(`lab-anim-${name}`).click();
+			for (let i = 0; i < 6; i++) await page.getByTestId('lab-step').click(); // 0.2 s in
+			const after = await frames();
+			// at least one screen changed
+			expect(after.some((f, i) => f !== before[i]), `${name} variant ${v + 1}`).toBe(true);
+		}
+	}
+	expect(errors).toEqual([]);
+});
