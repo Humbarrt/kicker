@@ -120,3 +120,19 @@ func TestInstallRefuses(t *testing.T) {
 		t.Error("bad host name")
 	}
 }
+
+// An empty binary is never installed: the current version stays.
+func TestEmptyBinaryRefused(t *testing.T) {
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "kicker")
+	if err := os.WriteFile(empty, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := copyExecutable(empty, filepath.Join(dir, "kicker-1.0.0"), os.Getuid(), os.Getgid())
+	if err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Errorf("empty binary: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "kicker-1.0.0")); !os.IsNotExist(err) {
+		t.Errorf("something was installed: %v", err)
+	}
+}

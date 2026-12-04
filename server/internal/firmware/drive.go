@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Humbarrt/kicker/server/internal/modules/transport"
 )
@@ -84,9 +85,23 @@ func (s SysDrives) Write(ctx context.Context, d Drive, u UF2) error {
 	if strings.HasPrefix(d.Dev, VolumesRoot+"/") { // macOS: copy the file onto the mounted drive
 		return copyToVolume(d.Dev, u.Data)
 	}
-	err := writeRaw(d.Dev, u.Data)
-	if err == nil || !errors.Is(err, fs.ErrPermission) {
-		return err
+	// The drive shows up in sysfs before udev has given it to the kicker group (the install's
+	// rule): right after it appears, opening it is refused for a moment. Try again for a few
+	// seconds before falling back to mounting it.
+	var err error
+	for deadline := time.Now().Add(RawWait); ; {
+		err = rawWrite(d.Dev, u.Data)
+		if err == nil || !errors.Is(err, fs.ErrPermission) {
+			return err
+		}
+		if time.Now().After(deadline) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
 	if _, lerr := exec.LookPath("udisksctl"); lerr != nil {
 		return fmt.Errorf("no permission to write %s (the udev rule of the install script gives it): %w", d.Dev, err)
@@ -145,6 +160,12 @@ func mountCopy(ctx context.Context, d Drive, data []byte) error {
 	_ = f.Close()
 	return err // the drive disappears when the chip reboots; no unmount needed
 }
+
+// rawWrite is writeRaw (replaced in the tests).
+var rawWrite = writeRaw
+
+// RawWait is how long a write waits for udev to give the boot drive to the kicker group.
+var RawWait = 5 * time.Second
 
 // VolumesRoot is where macOS mounts drives (a variable for the tests).
 var VolumesRoot = "/Volumes"

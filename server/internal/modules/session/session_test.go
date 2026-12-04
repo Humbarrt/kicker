@@ -22,6 +22,7 @@ type fakeModule struct {
 	mu     sync.Mutex
 	got    []map[string]any // every message the server sent
 	silent bool             // don't answer hello
+	asleep int              // ignore this many hellos (still starting up)
 	mute   bool             // stop answering pings
 	nackID uint32           // answer this command id with nack busy
 	dropN  int              // ignore the first N sends of any cmd
@@ -48,7 +49,13 @@ func (m *fakeModule) run() {
 		id, _ := msg["id"].(float64)
 		switch msg["t"] {
 		case "hello":
-			if !silent {
+			m.mu.Lock()
+			starting := m.asleep > 0
+			if starting {
+				m.asleep--
+			}
+			m.mu.Unlock()
+			if !silent && !starting {
 				m.send(announceLine)
 			}
 		case "ping":
@@ -292,6 +299,18 @@ func TestNoAnnounce(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("Run should give up after the hello timeout")
+	}
+	if n := len(h.mod.sent("hello")); n != 6 {
+		t.Errorf("%d hellos before giving up, want 6", n)
+	}
+}
+
+// A module still starting up (just flashed) misses the first hellos: it's asked again.
+func TestHelloAgain(t *testing.T) {
+	h := start(t, func(m *fakeModule) { m.asleep = 2 }, Options{HelloTimeout: 50 * time.Millisecond})
+	h.announced(t)
+	if n := len(h.mod.sent("hello")); n != 3 {
+		t.Errorf("%d hellos, want 3", n)
 	}
 }
 

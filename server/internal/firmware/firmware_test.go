@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -441,5 +442,22 @@ func TestVolumeDrives(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "RPI-RP2", "kicker.uf2")); string(b) != "uf2" {
 		t.Errorf("copied: %q", b)
+	}
+}
+
+// Right after the boot drive appears, udev hasn't given it to the kicker group yet: the write is
+// tried again until it may (the Pi's first update failed with "mounting /dev/sda1").
+func TestRawWriteWaitsForUdev(t *testing.T) {
+	tries := 0
+	rawWrite = func(dev string, data []byte) error {
+		tries++
+		if tries < 3 {
+			return &fs.PathError{Op: "open", Path: dev, Err: fs.ErrPermission}
+		}
+		return nil
+	}
+	defer func() { rawWrite = writeRaw }()
+	if err := (SysDrives{}).Write(context.Background(), Drive{Dev: "/dev/sdz"}, UF2{Data: []byte("x")}); err != nil || tries != 3 {
+		t.Errorf("err %v after %d tries", err, tries)
 	}
 }

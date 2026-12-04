@@ -29,7 +29,8 @@ var ErrRejected = errors.New("module rejected")
 // Options configure a session. Zero values use the spec defaults.
 type Options struct {
 	Adopted      bool             // sent in `ready` (when AdoptedFor is nil)
-	HelloTimeout time.Duration    // default 500 ms
+	HelloTimeout time.Duration    // default 500 ms: wait this long for an announce, then ask again
+	HelloTries   int              // hellos before the port is skipped, default 6 (3 s)
 	PingInterval time.Duration    // default 1 s
 	MissedPings  int              // pongs missed before offline, default 3
 	CommandWait  time.Duration    // wait for ack/nack, default 500 ms
@@ -57,6 +58,9 @@ type ConfigItem struct {
 func (o *Options) defaults() {
 	if o.HelloTimeout == 0 {
 		o.HelloTimeout = 500 * time.Millisecond
+	}
+	if o.HelloTries == 0 {
+		o.HelloTries = 6
 	}
 	if o.PingInterval == 0 {
 		o.PingInterval = time.Second
@@ -320,8 +324,15 @@ func (s *Session) Run(ctx context.Context) error {
 	}
 }
 
+// handshake sends hello until the module announces itself. A module that was just flashed or
+// plugged in may still be starting when its port opens (a Pico W after a firmware update didn't
+// answer the first hello in time), so it gets HelloTries chances before the port is skipped.
 func (s *Session) handshake(ctx context.Context, lines <-chan lineOrErr) error {
-	s.send(&protocol.Hello{T: protocol.THello, V: protocol.Version, VMin: protocol.Version, ST: s.opts.Now().UnixMicro()})
+	hello := func() {
+		s.send(&protocol.Hello{T: protocol.THello, V: protocol.Version, VMin: protocol.Version, ST: s.opts.Now().UnixMicro()})
+	}
+	hello()
+	tries := 1
 	deadline := time.NewTimer(s.opts.HelloTimeout)
 	defer deadline.Stop()
 	for {
@@ -329,7 +340,12 @@ func (s *Session) handshake(ctx context.Context, lines <-chan lineOrErr) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-deadline.C:
-			return ErrNoAnnounce
+			if tries >= s.opts.HelloTries {
+				return ErrNoAnnounce
+			}
+			tries++
+			hello()
+			deadline.Reset(s.opts.HelloTimeout)
 		case le := <-lines:
 			if le.err != nil {
 				return le.err

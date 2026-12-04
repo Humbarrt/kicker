@@ -220,23 +220,47 @@ func hasGroup(root, group string) bool {
 	return err == nil && strings.Contains("\n"+string(data), "\n"+group+":")
 }
 
+// copyExecutable copies the server binary to dst (through dst.new, renamed at the end) and checks
+// the copy: all of it on disk, synced, before it becomes current. A deploy once left an empty
+// binary as current (the service failed with "exec format error" until it was linked back);
+// an incomplete copy is refused now and the current version stays.
 func copyExecutable(src, dst string, uid, gid int) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
+	st, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	if st.Size() == 0 {
+		return fmt.Errorf("%s is empty – not installed", src)
+	}
 	tmp := dst + ".new"
 	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
+	n, err := io.Copy(out, in)
+	if err == nil && n != st.Size() {
+		err = fmt.Errorf("copied %d of %d bytes of %s", n, st.Size(), src)
 	}
-	if err := out.Close(); err != nil {
-		return err
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		var got os.FileInfo
+		if got, err = os.Stat(tmp); err == nil && got.Size() != st.Size() {
+			err = fmt.Errorf("%s has %d bytes on disk, %s %d", tmp, got.Size(), src, st.Size())
+		}
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("copying the binary: %w – the current version stays", err)
 	}
 	if err := os.Chown(tmp, uid, gid); err != nil {
 		return err

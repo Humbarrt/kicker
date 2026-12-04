@@ -98,7 +98,7 @@ Changed 2026-11-24: goal sensors are no longer a wake source – their gates are
 ```
 server: (port opened, input flushed)
 server → {"t":"hello","v":1,"vmin":1,"st":1731920000000000}
-module → {"t":"announce", ...}                         within 500 ms, else the port is skipped until replugged
+module → {"t":"announce", ...}                         within 500 ms, else hello again – after 6 hellos (3 s) the port is skipped until replugged
 server → {"t":"ready","sid":"k3f9","adopted":true}
 module → (state sync events, see below)
 server → {"t":"cfg","id":1,"i":"a","d":{"lockout_ms":1000}}
@@ -108,6 +108,7 @@ module → {"t":"pong","id":2,"ts":5321443}
 module → {"t":"evt","i":"a","e":"goal","n":0,"ts":9012345}
 server → {"t":"ack","n":0}
 ```
+- **Hello again** (2026-12-04): a module that was just flashed can still be starting when its port opens (a Pico W missed the first hello after a firmware update on the Pi). The server sends `hello` every 500 ms, up to 6 times, before it skips the port.
 - **State sync:** right after `ready`, every capability that holds state reports its current state as a normal event (see the catalog: `coin_acceptor` → `held`, `corner_presence` → `present`/`absent`). After a server restart or a reconnect, the server therefore knows which coins are inside and which phones are lying on the corners, without anyone touching the table.
 - **Unadopted modules** get `ready{adopted:false}`. Their events are acknowledged and shown in the UI, which helps identify a module ("trigger the sensor now"), but they never affect a game.
 - **Heartbeat:** the server sends the first `ping` right after the handshake, then every 1 s. After 3 missed `pong`s the module is marked offline.
